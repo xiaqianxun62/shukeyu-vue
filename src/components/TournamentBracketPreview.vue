@@ -297,7 +297,16 @@ const result = computed<PreviewResult>(() => {
 <style scoped>
 .preview { display: flex; flex-direction: column; gap: 12px; }
 .stat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
-.stat { background: #f7f9f8; border: 1px solid #eceae4; border-radius: 8px; padding: 8px 12px; display: flex; flex-direction: column; gap: 2px; }
+.stat { background: #f7f9f8; border: 1px solid #eceae4; border-radius: 8px; padding: 8px 12px; display: flex; flex-direction: column; gap: 2px; animation: stat-in .34s cubic-bezier(.2,.8,.2,1) both; }
+.stat:nth-child(1) { animation-delay: .02s; }
+.stat:nth-child(2) { animation-delay: .06s; }
+.stat:nth-child(3) { animation-delay: .10s; }
+.stat:nth-child(4) { animation-delay: .14s; }
+.stat:nth-child(5) { animation-delay: .18s; }
+.stat:nth-child(6) { animation-delay: .22s; }
+.stat:nth-child(7) { animation-delay: .26s; }
+@keyframes stat-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.tree-box { animation: stat-in .34s ease both; animation-delay: .12s; }
 .stat.warn { background: #fdf6e3; border-color: #f0dfae; }
 .stat-label { font-size: 11px; color: #5a726d; }
 .stat-value { font-size: 13px; color: #1a2e2a; font-weight: 700; }

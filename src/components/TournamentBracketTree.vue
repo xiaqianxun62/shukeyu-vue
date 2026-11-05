@@ -440,7 +440,14 @@ function championName(m: TournamentMatch): string {
 <style scoped>
 .tree-wrap { display: flex; flex-direction: column; gap: 8px; }
 .tree-scroll { overflow: auto; padding-bottom: 8px; }
-.tree { display: block; min-width: 100%; }
+.tree { display: block; min-width: 100%; animation: tree-in .34s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes tree-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+/* 节点淡入（只动 opacity，避免盒子与内部文字错位） */
+.tree .link, .tree g .box, .tree g .leaf-box, .tree g .champ-box { animation: node-in .34s ease both; }
+@keyframes node-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .tree, .tree .link, .tree g .box, .tree g .leaf-box, .tree g .champ-box { animation: none; }
+}
 .row-label { fill: #5a726d; font: 500 12px/18px 'PingFang SC', system-ui, sans-serif; }
 .bronze-tag { font-size: 11px; }
 .link { fill: none; stroke: #cfd8d5; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }

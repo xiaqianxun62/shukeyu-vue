@@ -1458,3 +1458,88 @@
   font-weight: 600;
   letter-spacing: 0;
 }
+
+/* ===== 管理后台通用：骨架屏 / 状态盒（各管理页共用） ===== */
+.admin-skeleton {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  background: var(--card);
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 2px 8px rgba(20, 102, 91, 0.08);
+}
+.admin-skeleton .sk-row td {
+  padding: 16px 14px;
+  border-bottom: 1px solid #f0efea;
+}
+.admin-skeleton .sk-row:last-child td {
+  border-bottom: none;
+}
+.admin-sk-line {
+  height: 12px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, #eef1f0 25%, #e3e9e7 37%, #eef1f0 63%);
+  background-size: 400% 100%;
+  animation: admin-sk-shimmer 1.4s ease infinite;
+}
+@keyframes admin-sk-shimmer {
+  0% { background-position: 100% 0; }
+  100% { background-position: -100% 0; }
+}
+.admin-sk-w16 { width: 16%; min-width: 90px; }
+.admin-sk-w34 { width: 34%; min-width: 160px; }
+.admin-sk-w40 { width: 40%; }
+.admin-sk-w60 { width: 60%; }
+.admin-sk-mt6 { margin-top: 6px; }
+
+.admin-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 40px 20px;
+  text-align: center;
+  background: var(--card);
+  border-radius: 12px;
+  box-shadow: 0 2px 8px rgba(20, 102, 91, 0.08);
+  animation: admin-state-in 0.3s ease both;
+}
+@keyframes admin-state-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+.admin-state-ic {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: #f1f5f3;
+  color: var(--primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.admin-state-ic svg { width: 26px; height: 26px; }
+.admin-state-ic.err {
+  background: #fbe6e3;
+  color: #b33a2e;
+}
+.admin-state-text {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-muted);
+  line-height: 1.6;
+  max-width: 380px;
+}
+
+/* 居中加载盒（带品牌加载圈） */
+.admin-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 44px 20px;
+  color: var(--text-muted);
+  font-size: 13px;
+}

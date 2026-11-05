@@ -3,9 +3,12 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import SvgIcon from '../components/SvgIcon.vue'
 import SmartImage from '../components/SmartImage.vue'
+import LoadingSpinner from '../components/ui/LoadingSpinner.vue'
+import FeedbackHost from '../components/ui/FeedbackHost.vue'
 import * as settingsApi from '../api/settings'
 import { resolveUrl } from '../api/http'
 import { useAuth } from '../composables/useAuth'
+import { useFeedback } from '../composables/useFeedback'
 
 /** 首页弹窗公告设置页：#/notice，仅管理员。开关/频率/标题/正文/颜色/宽高 + 实时预览 */
 const emit = defineEmits<{
@@ -13,6 +16,7 @@ const emit = defineEmits<{
 }>()
 
 const { isLoggedIn, has, restore } = useAuth()
+const { toast } = useFeedback()
 
 interface NoticeForm {
   enabled: string
@@ -52,9 +56,9 @@ const form = reactive<NoticeForm>({
   mediaUrl: '',
 })
 const loading = ref(true)
+const loadFailed = ref(false)
 const saving = ref(false)
 const error = ref('')
-const success = ref('')
 const uploading = ref(false)
 const fileInputRef = ref<HTMLInputElement | null>(null)
 
@@ -81,6 +85,7 @@ const freqLabel = computed(() => {
 async function load(): Promise<void> {
   loading.value = true
   error.value = ''
+  loadFailed.value = false
   try {
     const data = await settingsApi.getHomeNotice()
     form.enabled = data.enabled ?? '0'
@@ -101,6 +106,7 @@ async function load(): Promise<void> {
     form.mediaUrl = data.mediaUrl || ''
   } catch (e) {
     error.value = e instanceof Error ? e.message : '加载失败'
+    loadFailed.value = true
   } finally {
     loading.value = false
   }
@@ -117,7 +123,6 @@ async function onMediaFileChange(e: Event): Promise<void> {
   input.value = '' // 允许重复选择同一文件
   if (!file) return
   error.value = ''
-  success.value = ''
   if (!file.type.startsWith('image/') && !file.type.startsWith('video/')) {
     error.value = '仅支持图片或视频文件'
     return
@@ -127,9 +132,9 @@ async function onMediaFileChange(e: Event): Promise<void> {
     const res = await settingsApi.uploadNoticeMedia(file)
     form.mediaType = res.mediaType
     form.mediaUrl = res.mediaUrl
-    success.value = '媒体已上传，记得点「保存公告」生效'
+    toast.success('媒体已上传，记得点「保存公告」生效')
   } catch (e) {
-    error.value = e instanceof Error ? e.message : '上传失败'
+    toast.error(e instanceof Error ? e.message : '上传失败')
   } finally {
     uploading.value = false
   }
@@ -139,7 +144,6 @@ async function onMediaFileChange(e: Event): Promise<void> {
 function removeMedia(): void {
   form.mediaType = ''
   form.mediaUrl = ''
-  success.value = ''
 }
 
 /** 保存公告（仅管理员；内容更新后 version 自增，用户端按频率重新弹） */
@@ -153,7 +157,6 @@ async function handleSave(): Promise<void> {
     return
   }
   error.value = ''
-  success.value = ''
   if (form.enabled === '1' && !form.content.trim()) {
     error.value = '开启弹窗时正文不能为空'
     return
@@ -221,9 +224,9 @@ async function handleSave(): Promise<void> {
     form.btnSize = saved.btnSize || form.btnSize
     form.mediaType = saved.mediaType || ''
     form.mediaUrl = saved.mediaUrl || ''
-    success.value = '已保存，用户端下次进首页即可看到（内容更新会按频率重新弹）'
+    toast.success('已保存，用户端下次进首页即可看到')
   } catch (e) {
-    error.value = e instanceof Error ? e.message : '保存失败'
+    toast.error(e instanceof Error ? e.message : '保存失败')
   } finally {
     saving.value = false
   }
@@ -259,7 +262,19 @@ onMounted(async () => {
               修改内容并保存后会按频率重新弹。
             </p>
 
-            <p v-if="loading" class="hint">加载当前公告中…</p>
+            <div v-if="loading" class="admin-loading">
+              <LoadingSpinner :size="20" label="加载当前公告中" />
+              <span>加载当前公告中…</span>
+            </div>
+            <div v-else-if="loadFailed" class="admin-state">
+              <span class="admin-state-ic err">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="9" /><path d="M12 7.5v5.5M12 16.4v.1" />
+                </svg>
+              </span>
+              <p class="admin-state-text">{{ error || '公告配置加载失败' }}</p>
+              <button class="primary-btn" type="button" @click="load">重新加载</button>
+            </div>
             <template v-else>
               <div class="field">
                 <span class="label">展示开关</span>
@@ -321,9 +336,10 @@ onMounted(async () => {
                     <div class="media-actions">
                       <span class="media-name">{{ form.mediaType === 'video' ? '视频' : '图片' }}已上传</span>
                       <button type="button" class="mini-btn" :disabled="uploading" @click="pickMediaFile">
+                        <LoadingSpinner v-if="uploading" :size="11" label="" />
                         {{ uploading ? '上传中…' : '更换' }}
                       </button>
-                      <button type="button" class="mini-btn danger" @click="removeMedia">移除</button>
+                      <button type="button" class="mini-btn danger" :disabled="uploading" @click="removeMedia">移除</button>
                     </div>
                   </template>
                   <button
@@ -333,6 +349,7 @@ onMounted(async () => {
                     :disabled="uploading"
                     @click="pickMediaFile"
                   >
+                    <LoadingSpinner v-if="uploading" :size="13" label="" />
                     {{ uploading ? '上传中…' : '+ 上传图片 / 视频' }}
                   </button>
                   <input
@@ -478,10 +495,10 @@ onMounted(async () => {
               </div>
 
               <p v-if="error" class="msg error">{{ error }}</p>
-              <p v-if="success" class="msg success">{{ success }}</p>
 
               <div class="actions">
                 <button class="primary-btn" type="button" :disabled="saving" @click="handleSave">
+                  <LoadingSpinner v-if="saving" :size="14" light label="" />
                   {{ saving ? '保存中…' : '保存公告' }}
                 </button>
                 <button class="ghost-btn" type="button" @click="emit('back')">返回</button>
@@ -503,6 +520,8 @@ onMounted(async () => {
         </div>
       </section>
     </main>
+
+    <FeedbackHost />
   </div>
 </template>
 
@@ -694,6 +713,7 @@ select.input { cursor: pointer; }
 }
 .media-name { font-size: 12px; color: var(--text-muted); margin-right: auto; }
 .mini-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
   padding: 5px 12px;
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -713,18 +733,23 @@ select.input { cursor: pointer; }
 
 .msg { margin: 6px 0; font-size: 13px; }
 .msg.error { color: var(--danger); }
-.msg.success { color: var(--primary); }
+
+/* 卡片内的加载失败状态盒：去掉底色与阴影，避免卡片套卡片 */
+.panel-card .admin-state { background: transparent; box-shadow: none; }
 
 .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
 .primary-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
   height: 40px; padding: 0 20px;
   border: none; border-radius: 10px;
   background: var(--primary); color: #fff; font-weight: 700;
-  cursor: pointer; transition: opacity .2s;
+  cursor: pointer; transition: background .2s, box-shadow .2s, transform .1s;
 }
-.primary-btn:hover:not(:disabled) { opacity: .9; }
+.primary-btn:hover:not(:disabled) { background: #0e5249; box-shadow: 0 3px 10px rgba(20,102,91,.22); }
+.primary-btn:active:not(:disabled) { transform: scale(.97); }
 .primary-btn:disabled { opacity: .6; cursor: not-allowed; }
 .ghost-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
   height: 40px; padding: 0 20px;
   border: 1px solid var(--border); border-radius: 10px;
   background: transparent; color: var(--text); font-size: 14px;

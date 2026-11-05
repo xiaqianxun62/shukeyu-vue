@@ -2,10 +2,15 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useAuth } from '../composables/useAuth'
+import { useFeedback } from '../composables/useFeedback'
 import * as usersApi from '../api/users'
 import SmartImage from '../components/SmartImage.vue'
+import LoadingSpinner from '../components/ui/LoadingSpinner.vue'
+import FeedbackHost from '../components/ui/FeedbackHost.vue'
 
 const emit = defineEmits<{ back: [] }>()
+
+const { toast, confirm } = useFeedback()
 
 const { isLoggedIn, has } = useAuth()
 const loading = ref(true)
@@ -68,8 +73,9 @@ async function saveRoles(): Promise<void> {
     const assigned = await usersApi.assignRoles(u.id, picked.value)
     roleMap.value = { ...roleMap.value, [u.id]: assigned }
     closeModal()
+    toast.success(`已更新「${u.name}」的角色`)
   } catch (e) {
-    alert(e instanceof Error ? e.message : '操作失败')
+    toast.error(e instanceof Error ? e.message : '操作失败')
   } finally {
     saving.value = false
   }
@@ -85,13 +91,19 @@ function roleText(u: usersApi.UserItem): string {
 }
 
 async function resetPassword(u: usersApi.UserItem): Promise<void> {
-  if (!confirm(`确定要把用户「${u.name}」的密码重置为 123456 吗？`)) return
+  const ok = await confirm({
+    title: '重置密码',
+    message: `确定要把用户「${u.name}」的密码重置为 123456 吗？重置后请尽快通知本人登录修改。`,
+    confirmText: '重置为 123456',
+    danger: true,
+  })
+  if (!ok) return
   resettingId.value = u.id
   try {
     await usersApi.resetPassword(u.id)
-    alert(`已将「${u.name}」的密码重置为 123456`)
+    toast.success(`「${u.name}」的密码已重置为 123456`)
   } catch (e) {
-    alert(e instanceof Error ? e.message : '操作失败')
+    toast.error(e instanceof Error ? e.message : '操作失败')
   } finally {
     resettingId.value = null
   }
@@ -124,8 +136,36 @@ onMounted(load)
     </section>
 
     <section v-else class="content">
-      <div v-if="loading" class="loading">加载中…</div>
-      <div v-else-if="error" class="error">{{ error }}</div>
+      <!-- 骨架屏 -->
+      <table v-if="loading" class="admin-skeleton" aria-label="用户列表加载中">
+        <tbody>
+          <tr v-for="n in 5" :key="n" class="sk-row">
+            <td>
+              <div class="admin-sk-line admin-sk-w34"></div>
+              <div class="admin-sk-line admin-sk-w16 admin-sk-mt6"></div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div v-else-if="error" class="admin-state">
+        <span class="admin-state-ic err">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9" /><path d="M12 7.5v5.5M12 16.4v.1" />
+          </svg>
+        </span>
+        <p class="admin-state-text">{{ error }}</p>
+        <button class="btn primary" @click="load">重新加载</button>
+      </div>
+
+      <div v-else-if="list.length === 0" class="admin-state">
+        <span class="admin-state-ic">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="8" r="4" /><path d="M4.5 20a7.5 7.5 0 0 1 15 0" />
+          </svg>
+        </span>
+        <p class="admin-state-text">还没有任何注册用户</p>
+      </div>
 
       <table v-else class="users-table">
         <thead>
@@ -166,6 +206,7 @@ onMounted(load)
                 :disabled="resettingId === u.id"
                 @click="resetPassword(u)"
               >
+                <LoadingSpinner v-if="resettingId === u.id" :size="12" light label="" />
                 {{ resettingId === u.id ? '重置中…' : '重置密码' }}
               </button>
             </td>
@@ -175,37 +216,44 @@ onMounted(load)
     </section>
 
     <!-- 角色分配模态框 -->
-    <div v-if="modalOpen && editingUser" class="modal-mask" @click.self="closeModal">
-      <div class="modal">
-        <h3>分配角色 · {{ editingUser.name }}</h3>
-        <p class="modal-hint">
-          整体覆盖：勾选的角色会替换该用户现有角色；全部不勾 = 降回普通社员。
-          系统管理员角色仅 ADMIN 可授，且至少保留一名系统管理员。
-        </p>
-        <div class="role-picker">
-          <label
-            v-for="r in rolesList"
-            :key="r.code"
-            class="role-option"
-            :class="{ picked: picked.includes(r.code) }"
-          >
-            <input
-              type="checkbox"
-              :checked="picked.includes(r.code)"
-              @change="toggleRole(r.code)"
-            />
-            <span class="role-name">{{ r.name }}</span>
-            <span class="role-code">{{ r.code }}</span>
-          </label>
-        </div>
-        <div class="modal-actions">
-          <button class="btn" @click="closeModal">取消</button>
-          <button class="btn primary" :disabled="saving" @click="saveRoles">
-            {{ saving ? '保存中…' : '保存' }}
-          </button>
-        </div>
+    <Transition name="modal-mask">
+      <div v-if="modalOpen && editingUser" class="modal-mask" @click.self="closeModal">
+        <Transition name="modal-pop" appear>
+          <div v-if="modalOpen && editingUser" class="modal">
+            <h3>分配角色 · {{ editingUser.name }}</h3>
+            <p class="modal-hint">
+              整体覆盖：勾选的角色会替换该用户现有角色；全部不勾 = 降回普通社员。
+              系统管理员角色仅 ADMIN 可授，且至少保留一名系统管理员。
+            </p>
+            <div class="role-picker">
+              <label
+                v-for="r in rolesList"
+                :key="r.code"
+                class="role-option"
+                :class="{ picked: picked.includes(r.code) }"
+              >
+                <input
+                  type="checkbox"
+                  :checked="picked.includes(r.code)"
+                  @change="toggleRole(r.code)"
+                />
+                <span class="role-name">{{ r.name }}</span>
+                <span class="role-code">{{ r.code }}</span>
+              </label>
+            </div>
+            <div class="modal-actions">
+              <button class="btn" @click="closeModal">取消</button>
+              <button class="btn primary" :disabled="saving" @click="saveRoles">
+                <LoadingSpinner v-if="saving" :size="13" light label="" />
+                {{ saving ? '保存中…' : '保存' }}
+              </button>
+            </div>
+          </div>
+        </Transition>
       </div>
-    </div>
+    </Transition>
+
+    <FeedbackHost />
   </div>
 </template>
 
@@ -226,7 +274,10 @@ onMounted(load)
 .top h1 { font-size: 20px; font-weight: 700; color: #1a2e2a; margin: 0; }
 .back {
   background: none; border: none; color: #14665b; font-size: 14px; cursor: pointer;
+  transition: transform .15s ease;
 }
+.back:hover { color: #0e4a43; }
+.back:active { transform: translateX(-2px); }
 .hint { margin-left: auto; color: #5a726d; font-size: 13px; }
 .denied {
   text-align: center; padding: 60px 20px; color: #1a2e2a;
@@ -234,15 +285,17 @@ onMounted(load)
 .denied h2 { margin: 0 0 12px; }
 .denied p { color: #5a726d; margin-bottom: 24px; }
 .btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   border: none; border-radius: 8px; padding: 8px 16px; cursor: pointer;
   font-size: 13px; font-weight: 600;
+  transition: background .2s ease, box-shadow .2s ease, transform .1s ease;
 }
 .btn.primary { background: #14665b; color: #fff; }
+.btn.primary:hover:not(:disabled) { background: #0e5249; box-shadow: 0 3px 10px rgba(20,102,91,.22); }
 .btn.warn { background: #7a4f1b; color: #fff; margin-left: 8px; }
+.btn.warn:hover:not(:disabled) { background: #674217; box-shadow: 0 3px 10px rgba(122,79,27,.22); }
+.btn:active:not(:disabled) { transform: scale(.97); }
 .btn:disabled { opacity: .6; cursor: not-allowed; }
-
-.loading { padding: 40px 0; text-align: center; color: #5a726d; }
-.error { padding: 40px 0; text-align: center; color: #b33a2e; }
 .users-table {
   width: 100%; border-collapse: separate; border-spacing: 0;
   background: #fff; border-radius: 12px; overflow: hidden;
@@ -254,6 +307,8 @@ onMounted(load)
   font-size: 13px;
 }
 .users-table th { color: #5a726d; font-weight: 600; }
+.users-table tbody tr { transition: background .15s ease; }
+.users-table tbody tr:hover { background: #f7faf9; }
 .user-cell { display: flex; align-items: center; gap: 10px; }
 .avatar {
   width: 36px; height: 36px; border-radius: 50%; flex: none;
@@ -269,8 +324,15 @@ onMounted(load)
 .actions { white-space: nowrap; }
 .modal-mask {
   position: fixed; inset: 0; background: rgba(26,46,42,.45);
+  backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px);
   display: flex; align-items: center; justify-content: center; z-index: 50;
 }
+.modal-mask-enter-active, .modal-mask-leave-active { transition: opacity .22s ease; }
+.modal-mask-enter-from, .modal-mask-leave-to { opacity: 0; }
+.modal-pop-enter-active { transition: transform .28s cubic-bezier(.2,.8,.2,1), opacity .22s ease; }
+.modal-pop-leave-active { transition: transform .18s ease-in, opacity .18s ease-in; }
+.modal-pop-enter-from { opacity: 0; transform: translateY(16px) scale(.97); }
+.modal-pop-leave-to { opacity: 0; transform: translateY(6px) scale(.985); }
 .modal {
   background: #fff; border-radius: 14px; padding: 22px 24px; width: min(480px, 92vw);
   box-shadow: 0 12px 40px rgba(0,0,0,.2);

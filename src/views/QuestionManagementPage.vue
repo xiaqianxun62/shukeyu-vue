@@ -1,10 +1,15 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useAuth } from '../composables/useAuth'
+import { useFeedback } from '../composables/useFeedback'
 import * as questionsApi from '../api/verification'
 import type { QuestionCreateRequest, VerificationQuestion } from '../api/verification'
+import LoadingSpinner from '../components/ui/LoadingSpinner.vue'
+import FeedbackHost from '../components/ui/FeedbackHost.vue'
 
 const emit = defineEmits<{ back: [] }>()
+
+const { toast, confirm } = useFeedback()
 
 const { isLoggedIn, has } = useAuth()
 const loading = ref(true)
@@ -17,6 +22,7 @@ const showModal = ref(false)
 const form = ref<QuestionCreateRequest>({ question: '', answer: '', enabled: 1 })
 const submitting = ref(false)
 const formError = ref('')
+const deletingId = ref<number | null>(null)
 
 const canAccess = computed(() => isLoggedIn.value && has('verify:manage'))
 const editingItem = computed(() => list.value.find((q) => q.id === editingId.value))
@@ -65,6 +71,7 @@ async function handleSubmit(): Promise<void> {
       await questionsApi.createQuestion(form.value)
     }
     closeModal()
+    toast.success(editingId.value ? '问题已更新' : '问题已新增')
     await load()
   } catch (e) {
     formError.value = e instanceof Error ? e.message : '保存失败'
@@ -74,12 +81,25 @@ async function handleSubmit(): Promise<void> {
 }
 
 async function handleDelete(q: VerificationQuestion): Promise<void> {
-  if (!confirm(`确定要删除问题「${q.question.slice(0, 30)}${q.question.length > 30 ? '…' : ''}」吗？此操作不可恢复。`)) return
+  if (deletingId.value !== null) return
+  const short = q.question.slice(0, 30) + (q.question.length > 30 ? '…' : '')
+  const ok = await confirm({
+    title: '删除问题',
+    message: `确定要删除问题「${short}」吗？`,
+    detail: ['此操作不可恢复'],
+    confirmText: '删除',
+    danger: true,
+  })
+  if (!ok) return
+  deletingId.value = q.id
   try {
     await questionsApi.deleteQuestion(q.id)
     list.value = list.value.filter((item) => item.id !== q.id)
+    toast.success('问题已删除')
   } catch (e) {
-    alert(e instanceof Error ? e.message : '删除失败')
+    toast.error(e instanceof Error ? e.message : '删除失败')
+  } finally {
+    deletingId.value = null
   }
 }
 
@@ -102,8 +122,37 @@ onMounted(load)
     </section>
 
     <section v-else class="content">
-      <div v-if="loading" class="loading">加载中…</div>
-      <div v-else-if="error" class="error">{{ error }}</div>
+      <!-- 骨架屏 -->
+      <table v-if="loading" class="admin-skeleton" aria-label="问题列表加载中">
+        <tbody>
+          <tr v-for="n in 5" :key="n" class="sk-row">
+            <td>
+              <div class="admin-sk-line admin-sk-w34"></div>
+              <div class="admin-sk-line admin-sk-w16 admin-sk-mt6"></div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div v-else-if="error" class="admin-state">
+        <span class="admin-state-ic err">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9" /><path d="M12 7.5v5.5M12 16.4v.1" />
+          </svg>
+        </span>
+        <p class="admin-state-text">{{ error }}</p>
+        <button class="btn primary" @click="load">重新加载</button>
+      </div>
+
+      <div v-else-if="list.length === 0" class="admin-state">
+        <span class="admin-state-ic">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9.5 8.5h.01M9 13a6 6 0 0 1 6.5-4.4" />
+            <path d="M12 22c5.5 0 10-4.5 10-10S17.5 2 12 2 2 6.5 2 12c0 1.6.4 3.1 1 4.4L2 22l5.6-1c1.3.6 2.8 1 4.4 1Z" />
+          </svg>
+        </span>
+        <p class="admin-state-text">还没有任何问题，点击右上角「+ 新增问题」开始配置吧</p>
+      </div>
 
       <table v-else class="questions-table">
         <thead>
@@ -128,59 +177,65 @@ onMounted(load)
               </span>
             </td>
             <td class="col-actions">
-              <button class="btn" @click="openEdit(q)">编辑</button>
-              <button class="btn danger" @click="handleDelete(q)">删除</button>
+              <button class="btn" :disabled="deletingId === q.id" @click="openEdit(q)">编辑</button>
+              <button class="btn danger" :disabled="deletingId === q.id" @click="handleDelete(q)">
+                <LoadingSpinner v-if="deletingId === q.id" :size="12" light label="" />
+                删除
+              </button>
             </td>
           </tr>
         </tbody>
       </table>
-
-      <div v-if="!loading && !error && list.length === 0" class="empty">
-        还没有任何问题，点击右上角「+ 新增问题」开始配置吧。
-      </div>
     </section>
 
     <!-- 新增 / 编辑 模态框 -->
-    <div v-if="showModal" class="modal-mask" @click.self="closeModal">
-      <div class="modal">
-        <h2>{{ editingItem ? '编辑问题' : '新增问题' }}</h2>
-        <label class="field">
-          <span>问题文本</span>
-          <textarea
-            v-model="form.question"
-            rows="2"
-            maxlength="500"
-            placeholder="例如：羽毛球场地的长和宽分别是多少米？"
-          />
-        </label>
-        <label class="field">
-          <span>正确答案</span>
-          <input
-            v-model="form.answer"
-            type="text"
-            maxlength="500"
-            placeholder="多个答案用 | 分隔，如：答案A|答案B"
-          />
-          <small>比对时会 trim + 忽略大小写</small>
-        </label>
-        <label class="field inline">
-          <span>启用状态</span>
-          <select v-model="form.enabled">
-            <option :value="1">启用（前台可抽到此题）</option>
-            <option :value="0">停用（前台不会抽到此题）</option>
-          </select>
-        </label>
+    <Transition name="modal-mask">
+      <div v-if="showModal" class="modal-mask" @click.self="closeModal">
+        <Transition name="modal-pop" appear>
+          <div v-if="showModal" class="modal">
+            <h2>{{ editingItem ? '编辑问题' : '新增问题' }}</h2>
+            <label class="field">
+              <span>问题文本</span>
+              <textarea
+                v-model="form.question"
+                rows="2"
+                maxlength="500"
+                placeholder="例如：羽毛球场地的长和宽分别是多少米？"
+              />
+            </label>
+            <label class="field">
+              <span>正确答案</span>
+              <input
+                v-model="form.answer"
+                type="text"
+                maxlength="500"
+                placeholder="多个答案用 | 分隔，如：答案A|答案B"
+              />
+              <small>比对时会 trim + 忽略大小写</small>
+            </label>
+            <label class="field inline">
+              <span>启用状态</span>
+              <select v-model="form.enabled">
+                <option :value="1">启用（前台可抽到此题）</option>
+                <option :value="0">停用（前台不会抽到此题）</option>
+              </select>
+            </label>
 
-        <div v-if="formError" class="form-error">{{ formError }}</div>
+            <div v-if="formError" class="form-error">{{ formError }}</div>
 
-        <div class="modal-actions">
-          <button class="btn" @click="closeModal">取消</button>
-          <button class="btn primary" :disabled="submitting" @click="handleSubmit">
-            {{ submitting ? '保存中…' : '保存' }}
-          </button>
-        </div>
+            <div class="modal-actions">
+              <button class="btn" @click="closeModal">取消</button>
+              <button class="btn primary" :disabled="submitting" @click="handleSubmit">
+                <LoadingSpinner v-if="submitting" :size="13" light label="" />
+                {{ submitting ? '保存中…' : '保存' }}
+              </button>
+            </div>
+          </div>
+        </Transition>
       </div>
-    </div>
+    </Transition>
+
+    <FeedbackHost />
   </div>
 </template>
 
@@ -199,18 +254,27 @@ onMounted(load)
   margin-bottom: 24px;
 }
 .top h1 { font-size: 20px; font-weight: 700; color: #1a2e2a; margin: 0; }
-.back { background: none; border: none; color: #14665b; font-size: 14px; cursor: pointer; }
+.back { background: none; border: none; color: #14665b; font-size: 14px; cursor: pointer; transition: transform .15s ease; }
+.back:hover { color: #0e4a43; }
+.back:active { transform: translateX(-2px); }
 .hint { margin-left: auto; color: #5a726d; font-size: 13px; }
 .denied { text-align: center; padding: 60px 20px; color: #1a2e2a; }
 .denied h2 { margin: 0 0 12px; }
 .denied p { color: #5a726d; margin-bottom: 24px; }
 
 .btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   border: none; border-radius: 8px; padding: 8px 16px; cursor: pointer;
   font-size: 13px; font-weight: 600;
+  background: #e3e8e6; color: #1a2e2a;
+  transition: background .2s ease, box-shadow .2s ease, transform .1s ease;
 }
+.btn:hover:not(:disabled) { background: #d3dad7; }
 .btn.primary { background: #14665b; color: #fff; }
+.btn.primary:hover:not(:disabled) { background: #0e5249; box-shadow: 0 3px 10px rgba(20,102,91,.22); }
 .btn.danger { background: #b33a2e; color: #fff; }
+.btn.danger:hover:not(:disabled) { background: #9a3127; box-shadow: 0 3px 10px rgba(179,58,46,.22); }
+.btn:active:not(:disabled) { transform: scale(.97); }
 .btn:disabled { opacity: .6; cursor: not-allowed; }
 
 .questions-table {
@@ -225,6 +289,8 @@ onMounted(load)
 .questions-table thead th {
   background: #f1f5f3; color: #5a726d; font-weight: 600; font-size: 12px;
 }
+.questions-table tbody tr { transition: background .15s ease; }
+.questions-table tbody tr:hover { background: #f7faf9; }
 .questions-table tbody tr:last-child td { border-bottom: none; }
 .questions-table tr.disabled { opacity: 0.55; }
 
@@ -244,14 +310,18 @@ onMounted(load)
 .tag.on { background: #e8f4e0; color: #27ae60; }
 .tag.off { background: #f0efea; color: #999; }
 
-.loading, .error, .empty { padding: 40px; text-align: center; color: #5a726d; }
-.error { color: #b33a2e; }
-
 /* 模态框 */
 .modal-mask {
-  position: fixed; inset: 0; background: rgba(0,0,0,.4);
+  position: fixed; inset: 0; background: rgba(26,46,42,.45);
+  backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px);
   display: flex; align-items: center; justify-content: center; z-index: 100;
 }
+.modal-mask-enter-active, .modal-mask-leave-active { transition: opacity .22s ease; }
+.modal-mask-enter-from, .modal-mask-leave-to { opacity: 0; }
+.modal-pop-enter-active { transition: transform .28s cubic-bezier(.2,.8,.2,1), opacity .22s ease; }
+.modal-pop-leave-active { transition: transform .18s ease-in, opacity .18s ease-in; }
+.modal-pop-enter-from { opacity: 0; transform: translateY(16px) scale(.97); }
+.modal-pop-leave-to { opacity: 0; transform: translateY(6px) scale(.985); }
 .modal {
   background: #fff; border-radius: 12px; padding: 24px;
   width: 480px; max-width: 90vw; box-shadow: 0 20px 48px rgba(0,0,0,.2);
@@ -262,6 +332,10 @@ onMounted(load)
 .field textarea, .field input, .field select {
   border: 1px solid #d0d0c8; border-radius: 6px; padding: 8px 10px;
   font-size: 13px; color: #1a2e2a; font-family: inherit;
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+.field textarea:focus, .field input:focus, .field select:focus {
+  outline: none; border-color: #14665b; box-shadow: 0 0 0 3px rgba(20,102,91,.12);
 }
 .field textarea { resize: vertical; }
 .field small { color: #999; font-size: 11px; }

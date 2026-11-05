@@ -2,12 +2,16 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useAuth } from '../composables/useAuth'
+import { useFeedback } from '../composables/useFeedback'
 import TournamentBracketView from '../components/TournamentBracketView.vue'
 import TournamentBracketPreview from '../components/TournamentBracketPreview.vue'
+import LoadingSpinner from '../components/ui/LoadingSpinner.vue'
+import FeedbackHost from '../components/ui/FeedbackHost.vue'
 import * as api from '../api/tournament'
 
 const emit = defineEmits<{ back: [] }>()
 const { isLoggedIn, has } = useAuth()
+const { toast, confirm, alert } = useFeedback()
 
 const canAccess = computed(() => isLoggedIn.value && has('tournament:manage'))
 
@@ -47,6 +51,12 @@ const matches = ref<api.TournamentMatches | null>(null)
 const bracket = ref<api.TournamentBracket | null>(null)
 const consoleLoading = ref(false)
 const consoleError = ref('')
+
+/** 行级操作忙态（抽签/取消/移出/撤销/导出），防止重复点击，key 形如 draw:3 */
+const busyKey = ref('')
+function isBusy(key: string): boolean {
+  return busyKey.value === key
+}
 
 /* ==================== 赛事表单 ==================== */
 
@@ -178,20 +188,28 @@ const selectedDrawBlock = computed(() => (selected.value ? drawBlockReason(selec
 async function handleDraw(t: api.TournamentManageItem): Promise<void> {
   const reason = drawBlockReason(t)
   if (reason) {
-    alert(`无法抽签：${reason}`)
+    toast.error(`无法抽签：${reason}`)
     return
   }
-  if (!confirm(`确定对「${t.title}」执行抽签分组吗？\n\n抽签不可撤销，分组与小组赛程会立即生成。`)) return
+  const ok = await confirm({
+    title: '确认抽签分组',
+    message: `确定对「${t.title}」执行抽签分组吗？抽签不可撤销，分组与小组赛程会立即生成。`,
+    confirmText: '执行抽签',
+  })
+  if (!ok) return
+  busyKey.value = `draw:${t.id}`
   try {
     const res = await api.drawTournament(t.id)
-    const detailText = (res.formats ?? [])
-      .map((f) => `${f.formatName}：${f.entryCount} 队分 ${f.groupCount} 组，晋级 ${f.knockoutSize} 强`)
-      .join('\n')
-    alert(`抽签完成\n${detailText}`)
+    const detailText = (res.formats ?? []).map(
+      (f) => `${f.formatName}组：${f.entryCount} 队分 ${f.groupCount} 组，晋级 ${f.knockoutSize} 强`,
+    )
+    await alert('抽签完成', '分组与小组赛程已生成，可在「赛程录入」中录入比分。', detailText)
     await loadList()
     if (selectedId.value === t.id) await loadConsole()
   } catch (e) {
-    alert(e instanceof Error ? e.message : '抽签失败')
+    toast.error(e instanceof Error ? e.message : '抽签失败')
+  } finally {
+    busyKey.value = ''
   }
 }
 
@@ -293,11 +311,13 @@ async function handleSave(): Promise<void> {
       formOpen.value = false
       await loadList()
       await selectTournament(res.tournamentId)
+      toast.success('赛事已创建')
     } else if (selectedId.value != null) {
       await api.updateTournament(selectedId.value, payload)
       formOpen.value = false
       await loadList()
       await loadConsole()
+      toast.success('赛事信息已更新')
     }
   } catch (e) {
     formError.value = e instanceof Error ? e.message : '保存失败'
@@ -309,13 +329,23 @@ async function handleSave(): Promise<void> {
 /* ==================== 取消赛事 ==================== */
 
 async function handleCancel(t: api.TournamentManageItem): Promise<void> {
-  if (!confirm(`确定取消赛事「${t.title}」吗？\n\n取消后球友将无法报名，已报名记录会保留在历史中。`)) return
+  const ok = await confirm({
+    title: '取消赛事',
+    message: `确定取消赛事「${t.title}」吗？取消后球友将无法报名，已报名记录会保留在历史中。`,
+    confirmText: '确认取消赛事',
+    danger: true,
+  })
+  if (!ok) return
+  busyKey.value = `cancel:${t.id}`
   try {
     await api.cancelTournament(t.id)
     await loadList()
     if (selectedId.value === t.id) await loadConsole()
+    toast.success('赛事已取消')
   } catch (e) {
-    alert(e instanceof Error ? e.message : '取消失败')
+    toast.error(e instanceof Error ? e.message : '取消失败')
+  } finally {
+    busyKey.value = ''
   }
 }
 
@@ -332,16 +362,25 @@ const entriesByFormat = computed(() => {
 
 async function handleRemoveEntry(e: api.TournamentEntryItem): Promise<void> {
   const drawn = selected.value?.drawn ?? false
-  const warn = drawn
-    ? `确定把「${e.name}」移出参赛名单吗？\n\n赛事已抽签，移出会打乱该组的小组赛比分与晋级判定，可能需要整组重打。`
-    : `确定把「${e.name}」移出参赛名单吗？`
-  if (!confirm(warn)) return
+  const ok = await confirm({
+    title: '移出参赛队',
+    message: drawn
+      ? `确定把「${e.name}」移出参赛名单吗？赛事已抽签，移出会打乱该组的小组赛比分与晋级判定，可能需要整组重打。`
+      : `确定把「${e.name}」移出参赛名单吗？`,
+    confirmText: '确认移出',
+    danger: drawn,
+  })
+  if (!ok) return
+  busyKey.value = `remove:${e.entryId}`
   try {
     await api.removeEntry(e.tournamentId, e.entryId)
     await loadConsole()
     await loadList()
+    toast.success('已移出参赛名单')
   } catch (err) {
-    alert(err instanceof Error ? err.message : '移出失败')
+    toast.error(err instanceof Error ? err.message : '移出失败')
+  } finally {
+    busyKey.value = ''
   }
 }
 
@@ -401,6 +440,7 @@ async function handleSubmitScore(): Promise<void> {
     scoreOpen.value = false
     await loadConsole()
     await loadList()
+    toast.success('赛果已提交')
   } catch (e) {
     scoreError.value = e instanceof Error ? e.message : '录分失败'
   } finally {
@@ -410,13 +450,24 @@ async function handleSubmitScore(): Promise<void> {
 
 async function handleRevoke(m: api.TournamentMatch): Promise<void> {
   const roundText = m.stage === 1 ? '本组' : '本轮及后续所有轮次'
-  if (!confirm(`确定撤销「${m.teamA?.name ?? '?'} vs ${m.teamB?.name ?? '?'}」的赛果吗？\n\n撤销会连带清空${roundText}的赛果，并把参赛队伍状态整体回退，后续需要重新录入。`)) return
+  const ok = await confirm({
+    title: '撤销赛果',
+    message: `确定撤销「${m.teamA?.name ?? '?'} vs ${m.teamB?.name ?? '?'}」的赛果吗？`,
+    detail: [`撤销会连带清空${roundText}的赛果`, '参赛队伍状态整体回退，后续需要重新录入'],
+    confirmText: '确认撤销',
+    danger: true,
+  })
+  if (!ok) return
+  busyKey.value = `revoke:${m.id}`
   try {
     await api.scoreMatch(m.id, { winner: 0 })
     await loadConsole()
     await loadList()
+    toast.success('赛果已撤销')
   } catch (e) {
-    alert(e instanceof Error ? e.message : '撤销失败')
+    toast.error(e instanceof Error ? e.message : '撤销失败')
+  } finally {
+    busyKey.value = ''
   }
 }
 
@@ -426,7 +477,7 @@ function exportCsv(): void {
   const b = bracket.value
   const t = selected.value
   if (!b || !t) {
-    alert('请先在「对阵图」页加载数据后再导出')
+    toast.error('请先在「对阵图」页加载数据后再导出')
     return
   }
   const rows: string[][] = [['赛事名称', '组别', '名次', '队伍', '队员', '小组', '止步说明']]
@@ -447,7 +498,7 @@ function exportCsv(): void {
     }
   }
   if (rows.length === 1) {
-    alert('暂无可导出的成绩')
+    toast.info('暂无可导出的成绩')
     return
   }
   const csv = rows
@@ -461,6 +512,7 @@ function exportCsv(): void {
   a.download = `${t.title}-成绩表.csv`
   a.click()
   URL.revokeObjectURL(url)
+  toast.success(`已导出 ${rows.length - 1} 条成绩`)
 }
 
 /* ==================== 模拟赛程 ==================== */
@@ -554,6 +606,7 @@ onMounted(async () => {
 
 <template>
   <div class="admin-page">
+    <FeedbackHost />
     <header class="top">
       <button class="back" @click="emit('back')">← 返回官网</button>
       <h1>大型比赛管理</h1>
@@ -592,13 +645,44 @@ onMounted(async () => {
               placeholder="搜索赛事名称 / 地点"
               @keyup.enter="loadList()"
             />
-            <button class="btn" @click="loadList()">搜索</button>
+            <button class="btn" :disabled="loading" @click="loadList()">
+              <svg v-if="loading" class="btn-ic spin-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+                <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+              </svg>
+              {{ loading ? '搜索中' : '搜索' }}
+            </button>
           </div>
         </div>
 
-        <div v-if="loading" class="loading">加载中…</div>
-        <div v-else-if="error" class="error">{{ error }}</div>
-        <div v-else-if="list.length === 0" class="empty">还没有赛事，点右上角「新建赛事」开始</div>
+        <!-- 骨架屏 -->
+        <table v-if="loading" class="table skeleton-table" aria-label="赛事列表加载中">
+          <tbody>
+            <tr v-for="n in 5" :key="n" class="sk-row">
+              <td colspan="6">
+                <div class="sk-line w34"></div>
+                <div class="sk-line w16 mt6"></div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <div v-else-if="error" class="state-box">
+          <span class="state-ic err">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="9" /><path d="M12 7.5v5.5M12 16.4v.1" />
+            </svg>
+          </span>
+          <p class="state-text">{{ error }}</p>
+          <button class="btn primary" @click="loadList()">重新加载</button>
+        </div>
+        <div v-else-if="list.length === 0" class="state-box">
+          <span class="state-ic">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4Z" />
+              <path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3" />
+            </svg>
+          </span>
+          <p class="state-text">还没有赛事，点右上角「新建赛事」开始</p>
+        </div>
 
         <table v-else class="table">
           <thead>
@@ -639,17 +723,19 @@ onMounted(async () => {
                 </button>
                 <button
                   class="btn mini"
-                  :disabled="t.status !== 0"
+                  :disabled="t.status !== 0 || isBusy('draw:' + t.id) || isBusy('cancel:' + t.id)"
                   :title="drawBlockReason(t) ?? '抽签分组'"
                   @click.stop="handleDraw(t)"
                 >
+                  <LoadingSpinner v-if="isBusy('draw:' + t.id)" :size="12" label="" />
                   抽签
                 </button>
                 <button
                   class="btn mini danger"
-                  :disabled="t.status === 2 || t.status === 3 || t.status === 4"
+                  :disabled="t.status === 2 || t.status === 3 || t.status === 4 || isBusy('cancel:' + t.id) || isBusy('draw:' + t.id)"
                   @click.stop="handleCancel(t)"
                 >
+                  <LoadingSpinner v-if="isBusy('cancel:' + t.id)" :size="12" label="" />
                   取消
                 </button>
               </td>
@@ -688,12 +774,32 @@ onMounted(async () => {
           </button>
         </div>
 
-        <div v-if="consoleLoading" class="loading">加载中…</div>
-        <div v-else-if="consoleError" class="error">{{ consoleError }}</div>
+        <!-- 控制台骨架屏 -->
+        <div v-if="consoleLoading" class="console-skeleton" aria-label="赛事数据加载中">
+          <div class="sk-grid">
+            <div v-for="n in 6" :key="n" class="sk-card">
+              <div class="sk-line w40"></div>
+              <div class="sk-line w60 mt8"></div>
+            </div>
+          </div>
+          <div class="sk-line w22 mt16"></div>
+          <div class="sk-block mt10"></div>
+        </div>
+        <div v-else-if="consoleError" class="state-box">
+          <span class="state-ic err">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="9" /><path d="M12 7.5v5.5M12 16.4v.1" />
+            </svg>
+          </span>
+          <p class="state-text">{{ consoleError }}</p>
+          <button class="btn primary" @click="loadConsole()">重新加载</button>
+        </div>
 
-        <template v-else>
+        <div v-show="!consoleLoading && !consoleError">
+        <Transition name="tab-fade" mode="out-in">
+        <div :key="tab" class="tab-body-wrap">
           <!-- 概览 -->
-          <div v-if="tab === 'overview'" class="tab-body">
+          <div v-show="tab === 'overview'" class="tab-body">
             <div class="info-grid">
               <div class="info-item"><span>赛事名称</span><strong>{{ selected.title }}</strong></div>
               <div class="info-item"><span>比赛日期</span><strong>{{ selected.playDate || '未设置' }}</strong></div>
@@ -790,8 +896,16 @@ onMounted(async () => {
           </div>
 
           <!-- 报名名单 -->
-          <div v-else-if="tab === 'entries'" class="tab-body">
-            <div v-if="entries.length === 0" class="empty">还没有人报名</div>
+          <div v-show="tab === 'entries'" class="tab-body">
+            <div v-if="entries.length === 0" class="state-box compact">
+              <span class="state-ic sm">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="9" cy="8" r="3.2" /><path d="M3.5 20c.6-3 3-4.5 5.5-4.5s4.9 1.5 5.5 4.5" />
+                  <path d="M16 5.5a3.2 3.2 0 0 1 0 5.6M17.5 15.6c1.6.5 2.7 1.8 3 4" />
+                </svg>
+              </span>
+              <p class="state-text">还没有人报名</p>
+            </div>
             <div v-for="[format, list] in entriesByFormat" :key="format" class="group-block">
               <h3 class="sub-title">
                 {{ list[0]?.formatName }}组
@@ -825,7 +939,12 @@ onMounted(async () => {
                       <span v-if="e.finalRank" class="tag ok block">第 {{ e.finalRank }} 名</span>
                     </td>
                     <td class="actions" data-label="操作">
-                      <button class="btn mini danger" @click="handleRemoveEntry(e)">
+                      <button
+                        class="btn mini danger"
+                        :disabled="isBusy('remove:' + e.entryId)"
+                        @click="handleRemoveEntry(e)"
+                      >
+                        <LoadingSpinner v-if="isBusy('remove:' + e.entryId)" :size="12" label="" />
                         {{ selected.drawn ? '移出名单' : '移出报名' }}
                       </button>
                     </td>
@@ -836,9 +955,14 @@ onMounted(async () => {
           </div>
 
           <!-- 赛程录入 -->
-          <div v-else-if="tab === 'matches'" class="tab-body">
-            <div v-if="!matches || matches.formats.length === 0" class="empty">
-              还没有赛程。赛事处于「报名中」时抽签后才会生成对阵。
+          <div v-show="tab === 'matches'" class="tab-body">
+            <div v-if="!matches || matches.formats.length === 0" class="state-box compact">
+              <span class="state-ic sm">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 9h18M8 4v16" />
+                </svg>
+              </span>
+              <p class="state-text">还没有赛程。赛事处于「报名中」时抽签后才会生成对阵。</p>
             </div>
             <div v-for="f in matches?.formats ?? []" :key="f.format" class="group-block">
               <h3 class="sub-title">{{ f.formatName }}组</h3>
@@ -890,7 +1014,14 @@ onMounted(async () => {
                     <td class="sub" data-label="计分人">{{ m.refereeName || '—' }}</td>
                     <td class="actions" data-label="操作">
                       <button class="btn mini" @click="openScore(m)">改判</button>
-                      <button class="btn mini warn" @click="handleRevoke(m)">撤销</button>
+                      <button
+                        class="btn mini warn"
+                        :disabled="isBusy('revoke:' + m.id)"
+                        @click="handleRevoke(m)"
+                      >
+                        <LoadingSpinner v-if="isBusy('revoke:' + m.id)" :size="12" label="" />
+                        撤销
+                      </button>
                     </td>
                   </tr>
                 </tbody>
@@ -899,12 +1030,12 @@ onMounted(async () => {
           </div>
 
           <!-- 对阵图 -->
-          <div v-else-if="tab === 'bracket'" class="tab-body">
+          <div v-show="tab === 'bracket'" class="tab-body">
             <TournamentBracketView :bracket="bracket" />
           </div>
 
           <!-- 模拟赛程 -->
-          <div v-else-if="tab === 'simulate'" class="tab-body">
+          <div v-show="tab === 'simulate'" class="tab-body">
             <div class="sim-panel">
               <div class="sim-params">
                 <div class="field">
@@ -957,6 +1088,7 @@ onMounted(async () => {
                 <p v-if="simError" class="error">{{ simError }}</p>
                 <div class="actions">
                   <button class="btn primary" :disabled="simRunning" @click="handleSimulate">
+                    <LoadingSpinner v-if="simRunning" :size="14" light label="" />
                     {{ simRunning ? '模拟中…' : '开始模拟' }}
                   </button>
                   <button class="btn" :disabled="simRunning" @click="simResult = null">清空结果</button>
@@ -990,15 +1122,34 @@ onMounted(async () => {
             </div>
 
             <TournamentBracketView v-if="simResult" :bracket="simResult" simulated />
-            <div v-else class="empty">调整参数后点「开始模拟」，可预览分组、各轮对阵与最终名次</div>
+            <div v-else-if="simRunning" class="sim-running">
+              <LoadingSpinner :size="34" label="模拟赛程生成中" />
+              <p class="sim-running-text">正在随机编排小组循环、淘汰赛对阵与最终名次…</p>
+              <div class="sim-shimmer">
+                <div v-for="n in 3" :key="n" class="sk-block"></div>
+              </div>
+            </div>
+            <div v-else class="state-box compact">
+              <span class="state-ic sm">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M4 17V7M4 12h16M20 7v10" />
+                  <circle cx="4" cy="12" r="2" /><circle cx="20" cy="12" r="2" />
+                </svg>
+              </span>
+              <p class="state-text">调整参数后点「开始模拟」，可预览分组、各轮对阵与最终名次</p>
+            </div>
           </div>
-        </template>
+        </div>
+        </Transition>
+        </div>
       </section>
     </section>
 
     <!-- 新建 / 编辑赛事 -->
+    <Transition name="modal-mask">
     <div v-if="formOpen" class="mask" @click.self="formOpen = false">
-      <div class="modal">
+      <Transition name="modal-pop" appear>
+      <div v-if="formOpen" class="modal">
         <div class="modal-head">
           <h3>{{ formMode === 'create' ? '新建赛事' : '编辑赛事' }}</h3>
           <button class="close" @click="formOpen = false">×</button>
@@ -1078,15 +1229,20 @@ onMounted(async () => {
         <div class="modal-foot">
           <button class="btn" @click="formOpen = false">取消</button>
           <button class="btn primary" :disabled="formSaving" @click="handleSave">
+            <LoadingSpinner v-if="formSaving" :size="14" light label="" />
             {{ formSaving ? '保存中…' : '保存' }}
           </button>
         </div>
       </div>
+      </Transition>
     </div>
+    </Transition>
 
     <!-- 晋级图预览 -->
+    <Transition name="modal-mask">
     <div v-if="previewOpen" class="mask" @click.self="previewOpen = false">
-      <div class="modal wide">
+      <Transition name="modal-pop" appear>
+      <div v-if="previewOpen" class="modal wide">
         <div class="modal-head">
           <h3>晋级图预览</h3>
           <button class="close" @click="previewOpen = false">×</button>
@@ -1104,11 +1260,15 @@ onMounted(async () => {
           <button class="btn primary" @click="previewOpen = false">知道了</button>
         </div>
       </div>
+      </Transition>
     </div>
+    </Transition>
 
     <!-- 录分 -->
+    <Transition name="modal-mask">
     <div v-if="scoreOpen" class="mask" @click.self="scoreOpen = false">
-      <div class="modal narrow">
+      <Transition name="modal-pop" appear>
+      <div v-if="scoreOpen" class="modal narrow">
         <div class="modal-head">
           <h3>录入赛果</h3>
           <button class="close" @click="scoreOpen = false">×</button>
@@ -1163,11 +1323,14 @@ onMounted(async () => {
         <div class="modal-foot">
           <button class="btn" @click="scoreOpen = false">取消</button>
           <button class="btn primary" :disabled="scoreSaving" @click="handleSubmitScore">
+            <LoadingSpinner v-if="scoreSaving" :size="14" light label="" />
             {{ scoreSaving ? '提交中…' : '提交赛果' }}
           </button>
         </div>
       </div>
+      </Transition>
     </div>
+    </Transition>
   </div>
 </template>
 
@@ -1178,12 +1341,20 @@ onMounted(async () => {
 .back { background: none; border: none; color: #14665b; font-size: 14px; cursor: pointer; }
 .top-actions { margin-left: auto; display: flex; gap: 10px; }
 
-.btn { border: none; border-radius: 8px; padding: 7px 14px; cursor: pointer; font-size: 13px; font-weight: 600; background: #e3e8e6; color: #1a2e2a; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 5px; border: none; border-radius: 8px; padding: 7px 14px; cursor: pointer; font-size: 13px; font-weight: 600; background: #e3e8e6; color: #1a2e2a; transition: background .18s ease, transform .1s ease, box-shadow .18s ease; }
+.btn:hover:not(:disabled) { background: #d4dbd8; }
 .btn.primary { background: #14665b; color: #fff; }
+.btn.primary:hover:not(:disabled) { background: #11574d; box-shadow: 0 3px 10px rgba(20,102,91,.25); }
+.btn:active:not(:disabled) { transform: scale(.97); }
 .btn.danger { background: #b33a2e; color: #fff; }
+.btn.danger:hover:not(:disabled) { background: #9e3228; }
 .btn.warn { background: #7a4f1b; color: #fff; }
+.btn.warn:hover:not(:disabled) { background: #6a4418; }
 .btn:disabled { opacity: .45; cursor: not-allowed; }
-.btn.mini { padding: 4px 10px; font-size: 12px; }
+.btn.mini { padding: 4px 10px; font-size: 12px; gap: 4px; }
+.btn-ic { width: 13px; height: 13px; }
+.spin-ic { animation: btn-spin .8s linear infinite; }
+@keyframes btn-spin { to { transform: rotate(360deg); } }
 
 .denied { text-align: center; padding: 60px 20px; color: #1a2e2a; }
 .denied h2 { margin: 0 0 12px; }
@@ -1272,7 +1443,7 @@ onMounted(async () => {
 .sim-params .actions { display: flex; gap: 8px; }
 .sim-params .actions .btn { flex: 1; }
 
-.mask { position: fixed; inset: 0; background: rgba(0,0,0,.4); display: flex; align-items: center; justify-content: center; z-index: 999; padding: 16px; }
+.mask { position: fixed; inset: 0; background: rgba(11,40,35,.45); backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px); display: flex; align-items: center; justify-content: center; z-index: 999; padding: 16px; }
 .modal { width: 520px; max-width: 94vw; max-height: 90vh; overflow-y: auto; background: #fff; border-radius: 14px; overflow: hidden; }
 .modal.narrow { width: 420px; }
 .modal.wide { width: 900px; }
@@ -1303,6 +1474,88 @@ onMounted(async () => {
 .score-target em { font-style: normal; font-size: 12px; color: #5a726d; background: #f1f5f3; padding: 2px 8px; border-radius: 4px; }
 .winner-picker { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .auto-hint { font-size: 12px; color: #5a726d; }
+
+/* ===== 微交互细节 ===== */
+.back { transition: color .18s ease, transform .12s ease; }
+.back:hover { color: #0e4d44; transform: translateX(-2px); }
+.tab { transition: background .18s ease, color .18s ease; }
+.tab:hover:not(.active) { color: #1a2e2a; }
+.search { transition: border-color .18s ease, box-shadow .18s ease; }
+.search:focus { outline: none; border-color: #14665b; box-shadow: 0 0 0 3px rgba(20,102,91,.12); }
+.field input:focus, .field select:focus, .field textarea:focus,
+.sim-params .field input:focus { outline: none; border-color: #14665b; box-shadow: 0 0 0 3px rgba(20,102,91,.10); }
+.chip { transition: background .16s ease, color .16s ease, border-color .16s ease, transform .1s ease; }
+.chip:hover:not(:disabled) { border-color: #14665b; color: #14665b; }
+.chip:active:not(:disabled) { transform: scale(.96); }
+.close { width: 30px; height: 30px; border-radius: 8px; transition: background .16s ease, color .16s ease; line-height: 1; }
+.close:hover { background: #f4f4f2; color: #1a2e2a; }
+.table tbody tr { transition: background .16s ease; }
+.table tbody tr:hover { background: #f6faf8; }
+.table tbody tr.picked:hover { background: #e9f3f0; }
+
+/* 操作台进入动画 */
+.panel.console { animation: console-in .32s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes console-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+
+/* ===== 骨架屏 ===== */
+.skeleton-table { box-shadow: 0 2px 8px rgba(20,102,91,.08); }
+.skeleton-table .sk-row td { padding: 16px 14px; border-bottom: 1px solid #f0efea; }
+.sk-line { height: 12px; border-radius: 6px; background: linear-gradient(90deg, #eef1f0 25%, #e3e9e7 37%, #eef1f0 63%); background-size: 400% 100%; animation: sk-shimmer 1.4s ease infinite; }
+.sk-block { height: 96px; border-radius: 10px; background: linear-gradient(90deg, #eef1f0 25%, #e3e9e7 37%, #eef1f0 63%); background-size: 400% 100%; animation: sk-shimmer 1.4s ease infinite; }
+@keyframes sk-shimmer { 0% { background-position: 100% 0; } 100% { background-position: -100% 0; } }
+.w16 { width: 16%; min-width: 90px; }
+.w22 { width: 22%; min-width: 120px; }
+.w34 { width: 34%; min-width: 160px; }
+.w40 { width: 40%; }
+.w60 { width: 60%; }
+.mt6 { margin-top: 6px; }
+.mt8 { margin-top: 8px; }
+.mt10 { margin-top: 10px; }
+.mt16 { margin-top: 16px; }
+
+.console-skeleton { padding: 4px 0; }
+.sk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; }
+.sk-card { background: #f7f9f8; border: 1px solid #eceae4; border-radius: 10px; padding: 14px; }
+.sk-card .sk-line { height: 10px; }
+.sk-card .w40 { width: 40%; }
+.sk-card .w60 { width: 60%; }
+
+/* ===== 状态盒（空 / 错误） ===== */
+.state-box { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 40px 20px; text-align: center; animation: console-in .3s ease both; }
+.state-box.compact { padding: 28px 16px; }
+.state-ic { width: 52px; height: 52px; border-radius: 50%; background: #f1f5f3; color: #14665b; display: flex; align-items: center; justify-content: center; }
+.state-ic svg { width: 26px; height: 26px; }
+.state-ic.sm { width: 40px; height: 40px; }
+.state-ic.sm svg { width: 20px; height: 20px; }
+.state-ic.err { background: #fbe6e3; color: #b33a2e; }
+.state-text { margin: 0; font-size: 13px; color: #5a726d; line-height: 1.6; max-width: 380px; }
+
+/* ===== 模拟中状态 ===== */
+.sim-running { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 44px 20px; width: 100%; animation: console-in .25s ease both; }
+.sim-running-text { margin: 0 0 12px; font-size: 13px; color: #5a726d; }
+.sim-shimmer { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; width: 100%; }
+.sim-shimmer .sk-block { height: 110px; }
+
+/* ===== 过渡 ===== */
+.modal-mask-enter-active, .modal-mask-leave-active { transition: opacity .22s ease; }
+.modal-mask-enter-from, .modal-mask-leave-to { opacity: 0; }
+.modal-pop-enter-active { transition: transform .28s cubic-bezier(.2,.8,.2,1), opacity .22s ease; }
+.modal-pop-leave-active { transition: transform .18s ease-in, opacity .18s ease-in; }
+.modal-pop-enter-from { opacity: 0; transform: translateY(16px) scale(.97); }
+.modal-pop-leave-to { opacity: 0; transform: translateY(6px) scale(.985); }
+
+.tab-fade-enter-active { transition: opacity .22s ease, transform .22s ease; }
+.tab-fade-leave-active { transition: opacity .14s ease, transform .14s ease; }
+.tab-fade-enter-from { opacity: 0; transform: translateY(8px); }
+.tab-fade-leave-to { opacity: 0; transform: translateY(-4px); }
+
+@media (prefers-reduced-motion: reduce) {
+  .panel.console, .state-box, .sim-running { animation: none; }
+  .sk-line, .sk-block, .spin-ic { animation-duration: 1.6s; }
+  .modal-pop-enter-active, .modal-pop-leave-active,
+  .modal-mask-enter-active, .modal-mask-leave-active,
+  .tab-fade-enter-active, .tab-fade-leave-active { transition-duration: .01ms; }
+}
 
 /* ===== 手机适配（≤640px） ===== */
 @media (max-width: 640px) {

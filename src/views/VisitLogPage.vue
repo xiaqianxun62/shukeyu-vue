@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useAuth } from '../composables/useAuth'
 import * as visitLogApi from '../api/visitLog'
+import LoadingSpinner from '../components/ui/LoadingSpinner.vue'
 
 const emit = defineEmits<{ back: [] }>()
 const { isLoggedIn, has } = useAuth()
@@ -50,7 +51,10 @@ onMounted(load)
     <header class="top">
       <button class="back" @click="emit('back')">← 返回官网</button>
       <h1>访问日志</h1>
-      <button class="btn primary refresh-btn" @click="load">刷新</button>
+      <button class="btn primary refresh-btn" :disabled="loading" @click="load">
+        <LoadingSpinner v-if="loading" :size="12" light label="" />
+        刷新
+      </button>
     </header>
 
     <section v-if="!canAccess" class="denied">
@@ -73,12 +77,43 @@ onMounted(load)
           <option :value="200">最近 200 条</option>
           <option :value="500">最近 500 条</option>
         </select>
-        <button class="btn primary" @click="handleSearch">查询</button>
-        <button v-if="ipFilter" class="btn" @click="clearFilter">清除</button>
+        <button class="btn primary" :disabled="loading" @click="handleSearch">
+          <LoadingSpinner v-if="loading" :size="12" light label="" />
+          查询
+        </button>
+        <button v-if="ipFilter" class="btn" :disabled="loading" @click="clearFilter">清除</button>
       </div>
 
-      <div v-if="loading" class="loading">加载中…</div>
-      <div v-else-if="error" class="error">{{ error }}</div>
+      <!-- 骨架屏 -->
+      <table v-if="loading" class="admin-skeleton" aria-label="访问日志加载中">
+        <tbody>
+          <tr v-for="n in 8" :key="n" class="sk-row">
+            <td>
+              <div class="admin-sk-line admin-sk-w40"></div>
+              <div class="admin-sk-line admin-sk-w60 admin-sk-mt6"></div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div v-else-if="error" class="admin-state">
+        <span class="admin-state-ic err">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9" /><path d="M12 7.5v5.5M12 16.4v.1" />
+          </svg>
+        </span>
+        <p class="admin-state-text">{{ error }}</p>
+        <button class="btn primary" @click="load">重新加载</button>
+      </div>
+
+      <div v-else-if="list.length === 0" class="admin-state">
+        <span class="admin-state-ic">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 6h16M4 12h16M4 18h10" />
+          </svg>
+        </span>
+        <p class="admin-state-text">暂无访问记录</p>
+      </div>
 
       <table v-else class="table">
         <thead>
@@ -103,9 +138,6 @@ onMounted(load)
             <td class="sub" data-label="来源页" :title="v.referer">{{ truncate(v.referer, 30) }}</td>
             <td class="sub" data-label="UA" :title="v.userAgent">{{ truncate(v.userAgent, 40) }}</td>
           </tr>
-          <tr v-if="list.length === 0">
-            <td colspan="6" class="empty">暂无访问记录</td>
-          </tr>
         </tbody>
       </table>
     </section>
@@ -116,22 +148,32 @@ onMounted(load)
 .admin-page { min-height: 100vh; background: #faf7f0; padding: 24px 28px 48px; max-width: 1200px; margin: 0 auto; }
 .top { display: flex; align-items: center; gap: 16px; margin-bottom: 24px; }
 .top h1 { font-size: 20px; font-weight: 700; color: #1a2e2a; margin: 0; }
-.back { background: none; border: none; color: #14665b; font-size: 14px; cursor: pointer; }
+.back { background: none; border: none; color: #14665b; font-size: 14px; cursor: pointer; transition: transform .15s ease; }
+.back:hover { color: #0e4a43; }
+.back:active { transform: translateX(-2px); }
 .refresh-btn { margin-left: auto; }
-.btn { border: none; border-radius: 8px; padding: 7px 14px; cursor: pointer; font-size: 13px; font-weight: 600; background: #e3e8e6; color: #1a2e2a; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: none; border-radius: 8px; padding: 7px 14px; cursor: pointer; font-size: 13px; font-weight: 600; background: #e3e8e6; color: #1a2e2a; transition: background .2s ease, box-shadow .2s ease, transform .1s ease; }
+.btn:not(.primary):hover:not(:disabled) { background: #d3dad7; }
 .btn.primary { background: #14665b; color: #fff; }
+.btn.primary:hover:not(:disabled) { background: #0e5249; box-shadow: 0 3px 10px rgba(20,102,91,.22); }
+.btn:active:not(:disabled) { transform: scale(.97); }
+.btn:disabled { opacity: .6; cursor: not-allowed; }
 
 .denied { text-align: center; padding: 60px 20px; color: #1a2e2a; }
 .denied h2 { margin: 0 0 12px; }
 .denied p { color: #5a726d; margin-bottom: 24px; }
 
 .toolbar { display: flex; gap: 10px; margin-bottom: 14px; }
-.ip-input { flex: 1; max-width: 320px; padding: 8px 12px; border: 1px solid #e3e8e6; border-radius: 8px; font-size: 13px; color: #1a2e2a; background: #fff; }
-.limit-select { padding: 8px 10px; border: 1px solid #e3e8e6; border-radius: 8px; font-size: 13px; color: #1a2e2a; background: #fff; }
+.ip-input { flex: 1; max-width: 320px; padding: 8px 12px; border: 1px solid #e3e8e6; border-radius: 8px; font-size: 13px; color: #1a2e2a; background: #fff; transition: border-color .15s ease, box-shadow .15s ease; }
+.ip-input:focus { outline: none; border-color: #14665b; box-shadow: 0 0 0 3px rgba(20,102,91,.12); }
+.limit-select { padding: 8px 10px; border: 1px solid #e3e8e6; border-radius: 8px; font-size: 13px; color: #1a2e2a; background: #fff; transition: border-color .15s ease, box-shadow .15s ease; }
+.limit-select:focus { outline: none; border-color: #14665b; box-shadow: 0 0 0 3px rgba(20,102,91,.12); }
 
 .table { width: 100%; border-collapse: separate; border-spacing: 0; background: #fff; border-radius: 12px; overflow: hidden; box-shadow: 0 2px 8px rgba(20,102,91,.08); }
 .table th, .table td { padding: 10px 14px; border-bottom: 1px solid #f0efea; font-size: 13px; text-align: left; }
 .table thead th { background: #f1f5f3; color: #5a726d; font-weight: 600; font-size: 12px; }
+.table tbody tr { transition: background .15s ease; }
+.table tbody tr:hover { background: #f7faf9; }
 .table tbody tr:last-child td { border-bottom: none; }
 .time-cell { font-variant-numeric: tabular-nums; color: #1a2e2a; white-space: nowrap; }
 .ip-cell { font-weight: 600; color: #1a2e2a; white-space: nowrap; }
@@ -140,9 +182,6 @@ onMounted(load)
 .tag { font-size: 11px; padding: 2px 8px; border-radius: 4px; white-space: nowrap; }
 .tag.ok { background: #e0f1ec; color: #14665b; }
 .tag.off { background: #f0efea; color: #5a726d; }
-.loading, .error, .empty { padding: 40px; text-align: center; color: #5a726d; }
-.error { color: #b33a2e; }
-
 /* ===== 手机适配（≤640px） ===== */
 @media (max-width: 640px) {
   .admin-page { padding: 16px 14px 40px; }
