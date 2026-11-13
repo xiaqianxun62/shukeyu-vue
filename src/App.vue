@@ -18,7 +18,10 @@ import CourtManagementPage from './views/CourtManagementPage.vue'
 import QuestionManagementPage from './views/QuestionManagementPage.vue'
 import VisitLogPage from './views/VisitLogPage.vue'
 import TournamentManagementPage from './views/TournamentManagementPage.vue'
+import GameManagementPage from './views/GameManagementPage.vue'
+import ClubCulturePage from './views/ClubCulturePage.vue'
 import GameDetailPage from './views/GameDetailPage.vue'
+import ClubCultureSection from './components/ClubCultureSection.vue'
 import { useAuth } from './composables/useAuth'
 import { isMobileDevice, mobileSiteUrl } from './utils/device'
 
@@ -26,7 +29,7 @@ import { isMobileDevice, mobileSiteUrl } from './utils/device'
  * 极简 hash 路由：官网用 #hero 等锚点做滚动，登录页用 #/login、#/register 区分。
  * 不引入 vue-router，保持零依赖。
  */
-type Route = 'home' | 'login' | 'register' | 'profile' | 'settings' | 'footer' | 'notice' | 'admin' | 'courts' | 'questions' | 'visitlogs' | 'tournaments' | 'game'
+type Route = 'home' | 'login' | 'register' | 'profile' | 'settings' | 'footer' | 'notice' | 'admin' | 'courts' | 'questions' | 'visitlogs' | 'tournaments' | 'games' | 'culture' | 'game'
 
 const showCtaToast = ref(false)
 const gameId = ref<number | null>(null)
@@ -71,7 +74,7 @@ function currentRoute(): Route {
     return 'game'
   }
   gameId.value = null
-  if (hash === 'login' || hash === 'register' || hash === 'profile' || hash === 'settings' || hash === 'footer' || hash === 'notice' || hash === 'admin' || hash === 'courts' || hash === 'questions' || hash === 'visitlogs' || hash === 'tournaments') return hash as Route
+  if (hash === 'login' || hash === 'register' || hash === 'profile' || hash === 'settings' || hash === 'footer' || hash === 'notice' || hash === 'admin' || hash === 'courts' || hash === 'questions' || hash === 'visitlogs' || hash === 'tournaments' || hash === 'games' || hash === 'culture') return hash as Route
   return 'home'
 }
 
@@ -129,6 +132,16 @@ function handleTournamentsClick(): void {
   window.location.hash = '#/tournaments'
 }
 
+/** 用户菜单「球局管理」（持球局管理权限） */
+function handleGamesClick(): void {
+  window.location.hash = '#/games'
+}
+
+/** 用户菜单「俱乐部文化」（仅管理员） */
+function handleCultureClick(): void {
+  window.location.hash = '#/culture'
+}
+
 /** 从登录页返回官网（回到首页锚点，hash 变化会自动切回官网视图） */
 function handleBack(): void {
   if (window.location.hash.startsWith('#/')) {
@@ -175,6 +188,8 @@ onBeforeUnmount(() => {
     <QuestionManagementPage v-else-if="route === 'questions'" @back="handleBack" />
     <VisitLogPage v-else-if="route === 'visitlogs'" @back="handleBack" />
     <TournamentManagementPage v-else-if="route === 'tournaments'" @back="handleBack" />
+    <GameManagementPage v-else-if="route === 'games'" @back="handleBack" />
+    <ClubCulturePage v-else-if="route === 'culture'" @back="handleBack" />
     <AuthPage
       v-else-if="route !== 'home'"
       :tab="authTab"
@@ -195,12 +210,13 @@ onBeforeUnmount(() => {
           ×
         </button>
       </div>
-      <NavHeader @cta-click="handleCtaClick" @profile-click="handleProfileClick" @settings-click="handleSettingsClick" @footer-click="handleFooterClick" @notice-click="handleNoticeClick" @admin-click="handleAdminClick" @courts-click="handleCourtsClick" @questions-click="handleQuestionsClick" @visit-logs-click="handleVisitLogsClick" @tournaments-click="handleTournamentsClick" />
+      <NavHeader @cta-click="handleCtaClick" @profile-click="handleProfileClick" @settings-click="handleSettingsClick" @footer-click="handleFooterClick" @notice-click="handleNoticeClick" @admin-click="handleAdminClick" @courts-click="handleCourtsClick" @questions-click="handleQuestionsClick" @visit-logs-click="handleVisitLogsClick" @tournaments-click="handleTournamentsClick" @games-click="handleGamesClick" @culture-click="handleCultureClick" />
       <main>
         <HeroSection @cta="handleCtaClick" />
         <!-- 首页定位为数据与管理：首屏保留，下方为数据看板 + 管理入口 + 积分榜 -->
         <DashboardSection />
         <AdminSection />
+        <ClubCultureSection />
         <RankingSection />
       </main>
       <FooterSection />

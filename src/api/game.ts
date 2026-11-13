@@ -85,6 +85,14 @@ export function listGames(): Promise<Game[]> {
   return request<Game[]>('/games')
 }
 
+/**
+ * 管理端球局列表：持 game:manage 权限。
+ * 与 listGames 的区别：包含隐藏与认证球局（隐藏球局只有在这里能恢复显示）。
+ */
+export function listGamesForManage(): Promise<Game[]> {
+  return request<Game[]>('/games/manage')
+}
+
 export function getGame(id: number): Promise<Game> {
   return request<Game>(`/games/${id}`)
 }
@@ -123,4 +131,14 @@ export function updateGame(id: number, payload: GameCreatePayload): Promise<Game
  */
 export function deleteGame(id: number): Promise<void> {
   return request<void>(`/games/${id}`, { method: 'DELETE' })
+}
+
+/** 隐藏球局：发起人或持 game:manage 权限者可调用，隐藏后首页不展示 */
+export function hideGame(id: number): Promise<void> {
+  return request<void>(`/games/${id}/hide`, { method: 'PUT' })
+}
+
+/** 恢复显示：与 hideGame 对应 */
+export function unhideGame(id: number): Promise<void> {
+  return request<void>(`/games/${id}/unhide`, { method: 'PUT' })
 }

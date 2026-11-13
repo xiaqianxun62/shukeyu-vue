@@ -90,3 +90,34 @@ export function updateFooter(patch: Partial<FooterConfig>): Promise<FooterConfig
     body: patch,
   })
 }
+
+/** 俱乐部文化（官网首页展示区块，管理页编辑；enabled=0 时官网不展示） */
+export interface ClubCulture {
+  /** "1" 展示 / "0" 隐藏 */
+  enabled: string
+  /** 俱乐部名称 */
+  title: string
+  /** 一句话口号 */
+  slogan: string
+  /** 介绍正文（多段，按换行分段展示） */
+  intro: string
+  /** 核心价值观（每行一条） */
+  values: string
+  /** 照片列表（换行分隔的 /uploads URL） */
+  photos: string
+}
+
+export function getClubCulture(): Promise<ClubCulture> {
+  return request<ClubCulture>('/settings/club-culture')
+}
+
+/**
+ * 修改俱乐部文化。仅管理员。
+ * enabled 需显式传值（含 "0"）；其余字段空串跳过不修改。
+ */
+export function updateClubCulture(patch: Partial<ClubCulture>): Promise<ClubCulture> {
+  return request<ClubCulture>('/settings/club-culture', {
+    method: 'PUT',
+    body: patch,
+  })
+}

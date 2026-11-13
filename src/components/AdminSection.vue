@@ -10,7 +10,7 @@ const { has } = useAuth()
 
 interface Entry {
   hash: string
-  icon: 'users' | 'court' | 'card' | 'megaphone' | 'engine' | 'chart'
+  icon: 'users' | 'court' | 'card' | 'megaphone' | 'engine' | 'chart' | 'trophy'
   label: string
   desc: string
   /** RBAC 权限码：不持有则隐藏该入口 */
@@ -18,10 +18,12 @@ interface Entry {
 }
 
 const ENTRIES: Entry[] = [
+  { hash: '#/games', icon: 'trophy', label: '球局管理', desc: '全部球局 · 隐藏恢复删除', permission: 'game:manage' },
   { hash: '#/admin', icon: 'users', label: '用户管理', desc: '账号列表 · 角色权限分配', permission: 'user:manage' },
   { hash: '#/courts', icon: 'court', label: '球场管理', desc: '场馆字典 · 启停排序', permission: 'court:manage' },
   { hash: '#/questions', icon: 'card', label: '问题管理', desc: '身份校验题库 CRUD', permission: 'verify:manage' },
   { hash: '#/notice', icon: 'megaphone', label: '首页公告', desc: '弹窗频率 · 配色 · 媒体', permission: 'settings:manage' },
+  { hash: '#/culture', icon: 'card', label: '俱乐部文化', desc: '介绍口号 · 价值观照片', permission: 'settings:manage' },
   { hash: '#/settings', icon: 'engine', label: '站点文案', desc: '首页诗句等展示文案', permission: 'settings:manage' },
   { hash: '#/visitlogs', icon: 'chart', label: '访问日志', desc: '访客 IP · 来源 · 轨迹', permission: 'log:view' },
 ]

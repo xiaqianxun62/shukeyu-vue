@@ -23,6 +23,10 @@ const emit = defineEmits<{
   visitLogsClick: []
   /** 用户菜单「大型比赛管理」（持赛事管理权限） */
   tournamentsClick: []
+  /** 用户菜单「球局管理」（持球局管理权限） */
+  gamesClick: []
+  /** 用户菜单「俱乐部文化」（仅管理员） */
+  cultureClick: []
 }>()
 
 const { isLoggedIn, has, user, logout } = useAuth()
@@ -34,6 +38,8 @@ const canCourts = computed(() => has('court:manage'))
 const canQuestions = computed(() => has('verify:manage'))
 const canVisitLogs = computed(() => has('log:view'))
 const canTournaments = computed(() => has('tournament:manage'))
+const canGames = computed(() => has('game:manage'))
+const canCulture = computed(() => has('settings:manage'))
 
 interface MenuItem {
   id: string
@@ -321,6 +327,14 @@ onBeforeUnmount(() => {
             <SvgIcon type="trophy" :size="15" />
             大型比赛管理
           </button>
+          <button v-if="canGames" type="button" class="dropdown-item" @click="emit('gamesClick')">
+            <SvgIcon type="court" :size="15" />
+            球局管理
+          </button>
+          <button v-if="canCulture" type="button" class="dropdown-item" @click="emit('cultureClick')">
+            <SvgIcon type="megaphone" :size="15" />
+            俱乐部文化
+          </button>
           <button type="button" class="dropdown-item danger" @click="handleLogout">
             <SvgIcon type="logout" :size="15" />
             退出登录
@@ -434,6 +448,14 @@ onBeforeUnmount(() => {
           <button v-if="canTournaments" type="button" class="drawer-profile" @click="emit('tournamentsClick')">
             <SvgIcon type="trophy" :size="16" />
             大型比赛管理
+          </button>
+          <button v-if="canGames" type="button" class="drawer-profile" @click="emit('gamesClick')">
+            <SvgIcon type="court" :size="16" />
+            球局管理
+          </button>
+          <button v-if="canCulture" type="button" class="drawer-profile" @click="emit('cultureClick')">
+            <SvgIcon type="megaphone" :size="16" />
+            俱乐部文化
           </button>
           <button type="button" class="drawer-logout" @click="handleLogout">
             <SvgIcon type="logout" :size="16" />
