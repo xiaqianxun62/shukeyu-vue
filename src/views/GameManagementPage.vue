@@ -4,6 +4,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useAuth } from '../composables/useAuth'
 import * as gameApi from '../api/game'
 import { useFeedback } from '../composables/useFeedback'
+import FeedbackHost from '../components/ui/FeedbackHost.vue'
 import LoadingSpinner from '../components/ui/LoadingSpinner.vue'
 
 const emit = defineEmits<{ back: [] }>()
@@ -228,6 +229,7 @@ onMounted(load)
       </table>
     </section>
   </div>
+  <FeedbackHost />
 </template>
 
 <style scoped>
@@ -279,7 +281,7 @@ onMounted(load)
 .tag.arranged { background: #fdf6dc; color: #8a6d1a; }
 .tag.done { background: #f0efea; color: #5a726d; }
 .tag.off { background: #f3e3e3; color: #a0522d; margin-top: 4px; }
-.actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.actions { display: flex; gap: 6px; flex-wrap: wrap; flex-direction: column;}
 
 /* ===== 手机适配（≤640px） ===== */
 @media (max-width: 640px) {

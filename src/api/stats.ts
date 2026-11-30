@@ -8,8 +8,10 @@ export interface StatsOverview {
   totalRegistrations: number
   /** 近 7 日每日对局数（MM-dd 升序，空天为 0） */
   last7Days: { date: string; count: number }[]
-  /** ELO 分布四段（<1000 / 1000-1199 / 1200-1399 / ≥1400） */
+  /** ELO 分布（管理页自定义分段） */
   ratingBuckets: { label: string; count: number }[]
+  /** 看板显隐配置：users/games/matches/registrations/last7/rating */
+  visibility?: Record<string, boolean>
 }
 
 export function fetchOverview(): Promise<StatsOverview> {

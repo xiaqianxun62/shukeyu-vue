@@ -1,4 +1,4 @@
-<!-- 俱乐部文化：官网首页展示区块（公开读取 /settings/club-culture，enabled=0 或未配置时不渲染） -->
+<!-- 俱乐部文化：官网首页展示区块（公开读取 /culture-info，数据落库；enabled=0 时不渲染） -->
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { getClubCulture, type ClubCulture } from '../api/settings'

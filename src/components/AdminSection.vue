@@ -24,6 +24,9 @@ const ENTRIES: Entry[] = [
   { hash: '#/questions', icon: 'card', label: '问题管理', desc: '身份校验题库 CRUD', permission: 'verify:manage' },
   { hash: '#/notice', icon: 'megaphone', label: '首页公告', desc: '弹窗频率 · 配色 · 媒体', permission: 'settings:manage' },
   { hash: '#/culture', icon: 'card', label: '俱乐部文化', desc: '介绍口号 · 价值观照片', permission: 'settings:manage' },
+  { hash: '#/culture-timeline', icon: 'chart', label: '事件时间线', desc: '俱乐部大事记 · 自定义编辑', permission: 'settings:manage' },
+  { hash: '#/dashboard-settings', icon: 'chart', label: '看板设置', desc: '指标显隐 · ELO 分段', permission: 'settings:manage' },
+  { hash: '#/gear', icon: 'court', label: '球友装备', desc: '球拍球鞋 · 球线手胶球包', permission: 'settings:manage' },
   { hash: '#/settings', icon: 'engine', label: '站点文案', desc: '首页诗句等展示文案', permission: 'settings:manage' },
   { hash: '#/visitlogs', icon: 'chart', label: '访问日志', desc: '访客 IP · 来源 · 轨迹', permission: 'log:view' },
 ]

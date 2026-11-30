@@ -27,6 +27,12 @@ const emit = defineEmits<{
   gamesClick: []
   /** 用户菜单「俱乐部文化」（仅管理员） */
   cultureClick: []
+  /** 用户菜单「事件时间线」（仅管理员） */
+  cultureTimelineClick: []
+  /** 用户菜单「数据看板设置」（仅管理员） */
+  dashboardSettingsClick: []
+  /** 用户菜单「球友装备管理」（仅管理员） */
+  gearClick: []
 }>()
 
 const { isLoggedIn, has, user, logout } = useAuth()
@@ -335,6 +341,18 @@ onBeforeUnmount(() => {
             <SvgIcon type="megaphone" :size="15" />
             俱乐部文化
           </button>
+          <button v-if="canCulture" type="button" class="dropdown-item" @click="emit('cultureTimelineClick')">
+            <SvgIcon type="chart" :size="15" />
+            事件时间线
+          </button>
+          <button v-if="canCulture" type="button" class="dropdown-item" @click="emit('dashboardSettingsClick')">
+            <SvgIcon type="chart" :size="15" />
+            数据看板设置
+          </button>
+          <button v-if="canCulture" type="button" class="dropdown-item" @click="emit('gearClick')">
+            <SvgIcon type="court" :size="15" />
+            球友装备管理
+          </button>
           <button type="button" class="dropdown-item danger" @click="handleLogout">
             <SvgIcon type="logout" :size="15" />
             退出登录
@@ -456,6 +474,18 @@ onBeforeUnmount(() => {
           <button v-if="canCulture" type="button" class="drawer-profile" @click="emit('cultureClick')">
             <SvgIcon type="megaphone" :size="16" />
             俱乐部文化
+          </button>
+          <button v-if="canCulture" type="button" class="drawer-profile" @click="emit('cultureTimelineClick')">
+            <SvgIcon type="chart" :size="16" />
+            事件时间线
+          </button>
+          <button v-if="canCulture" type="button" class="drawer-profile" @click="emit('dashboardSettingsClick')">
+            <SvgIcon type="chart" :size="16" />
+            数据看板设置
+          </button>
+          <button v-if="canCulture" type="button" class="drawer-profile" @click="emit('gearClick')">
+            <SvgIcon type="court" :size="16" />
+            球友装备管理
           </button>
           <button type="button" class="drawer-logout" @click="handleLogout">
             <SvgIcon type="logout" :size="16" />

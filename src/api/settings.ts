@@ -107,17 +107,49 @@ export interface ClubCulture {
   photos: string
 }
 
+/** 读取文化配置：数据库版（落库），后端首次读取会把旧 Redis 数据迁移过来 */
 export function getClubCulture(): Promise<ClubCulture> {
-  return request<ClubCulture>('/settings/club-culture')
+  return request<ClubCulture>('/culture-info')
 }
 
 /**
- * 修改俱乐部文化。仅管理员。
- * enabled 需显式传值（含 "0"）；其余字段空串跳过不修改。
+ * 修改文化配置。仅管理员，数据落库。
+ * enabled 需显式传值（含 "0"）；photos 传空串可清空；其余字段空串跳过不修改。
  */
 export function updateClubCulture(patch: Partial<ClubCulture>): Promise<ClubCulture> {
-  return request<ClubCulture>('/settings/club-culture', {
+  return request<ClubCulture>('/culture-info', {
     method: 'PUT',
     body: patch,
+  })
+}
+
+/**
+ * 俱乐部文化时间线条目：管理页自定义编辑后，官网首页按时间轴展示。
+ * date 用 YYYY-MM-DD（或 YYYY-MM），tag 为可选标签（如 里程碑 / 赛事 / 日常）。
+ */
+export interface CultureTimelineItem {
+  id: number
+  date: string
+  title: string
+  description: string
+  tag?: string
+}
+
+/** 读取时间线（后端 items 为 JSON 数组字符串，解析失败时降级为空数组） */
+export async function getCultureTimelineItems(): Promise<CultureTimelineItem[]> {
+  try {
+    const res = await request<{ items: string }>('/settings/culture-timeline')
+    const parsed: unknown = JSON.parse(res.items || '[]')
+    return Array.isArray(parsed) ? (parsed as CultureTimelineItem[]) : []
+  } catch {
+    return []
+  }
+}
+
+/** 整体覆盖写入时间线（后端校验必须为 JSON 数组） */
+export function updateCultureTimelineItems(items: CultureTimelineItem[]): Promise<void> {
+  return request<void>('/settings/culture-timeline', {
+    method: 'PUT',
+    body: { items: JSON.stringify(items) },
   })
 }

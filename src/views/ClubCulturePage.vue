@@ -5,6 +5,7 @@ import { useAuth } from '../composables/useAuth'
 import { getClubCulture, updateClubCulture, uploadNoticeMedia, type ClubCulture } from '../api/settings'
 import { resolveUrl } from '../api/http'
 import { useFeedback } from '../composables/useFeedback'
+import FeedbackHost from '../components/ui/FeedbackHost.vue'
 import LoadingSpinner from '../components/ui/LoadingSpinner.vue'
 
 const emit = defineEmits<{ back: [] }>()
@@ -193,6 +194,7 @@ onMounted(load)
       </template>
     </section>
   </div>
+  <FeedbackHost />
 </template>
 
 <style scoped>

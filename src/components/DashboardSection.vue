@@ -9,12 +9,19 @@ import { fetchOverview, type StatsOverview } from '../api/stats'
 const data = ref<StatsOverview | null>(null)
 const failed = ref(false)
 
+/** 显隐配置：默认全部显示（兼容旧后端响应无 visibility 字段） */
+const visible = computed(() => data.value?.visibility ?? {})
+
+function shown(key: string): boolean {
+  return visible.value[key] !== false
+}
+
 const totals = computed(() => [
   { key: 'users', label: '注册球友', value: data.value?.totalUsers },
   { key: 'games', label: '累计球局', value: data.value?.totalGames },
   { key: 'matches', label: '累计对局', value: data.value?.totalMatches },
   { key: 'regs', label: '报名人次', value: data.value?.totalRegistrations },
-])
+].filter((t) => shown(t.key === 'regs' ? 'registrations' : t.key)))
 
 /** 近 7 日柱高（按最大值归一，最小保底 4% 便于看到 0 值附近的柱） */
 const dayMax = computed(() =>
@@ -78,9 +85,9 @@ onMounted(async () => {
       <p v-if="failed" class="dash-error">数据加载失败，请稍后刷新重试</p>
 
       <template v-else-if="data">
-        <!-- 图表区：近 7 日场次 + ELO 分布 -->
-        <div class="charts">
-          <div class="chart-card">
+        <!-- 图表区：近 7 日场次 + ELO 分布（按配置显隐） -->
+        <div v-if="shown('last7') || shown('rating')" class="charts">
+          <div v-if="shown('last7')" class="chart-card">
             <div class="chart-title">近 7 日场次</div>
             <div class="bars">
               <div v-for="d in data.last7Days" :key="d.date" class="bar-col">
@@ -93,7 +100,7 @@ onMounted(async () => {
             </div>
           </div>
 
-          <div class="chart-card">
+          <div v-if="shown('rating')" class="chart-card">
             <div class="chart-title">ELO 分布</div>
             <div class="dist">
               <div v-for="b in data.ratingBuckets" :key="b.label" class="dist-row">
