@@ -136,9 +136,26 @@ function go(hash: string): void {
     grid-template-columns: 1fr 1fr;
   }
 }
+/* 手机端：两列紧凑卡片，图标在上、名称在下，去掉描述与箭头，缩短滚动距离 */
 @media (max-width: 520px) {
   .entry-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
   }
+  .entry-card {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 14px;
+    border-radius: 14px;
+  }
+  .entry-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+  }
+  .entry-text { width: 100%; gap: 2px; }
+  .entry-name { font-size: 14px; }
+  .entry-desc, .entry-arrow { display: none; }
 }
 </style>

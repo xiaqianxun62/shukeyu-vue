@@ -72,7 +72,7 @@ function photos(item: { photos?: string | null }): string[] {
 
 /* ================= 我的装备卡 ================= */
 const HEADER_SLOT = '头图'
-const SLOT_CATEGORIES = ['球拍', '球包', '手胶', '球线'] as const
+const SLOT_CATEGORIES = ['球拍', '球包', '球鞋', '球线'] as const
 type SlotKey = typeof HEADER_SLOT | (typeof SLOT_CATEGORIES)[number]
 const ALL_SLOTS: SlotKey[] = [HEADER_SLOT, ...SLOT_CATEGORIES]
 
@@ -346,7 +346,7 @@ onMounted(async () => {
                 v-for="cat in SLOT_CATEGORIES"
                 :key="cat"
                 class="slot"
-                :class="{ racket: cat === '球拍', bag: cat === '球包', grip: cat === '手胶', string: cat === '球线' }"
+                :class="{ racket: cat === '球拍', bag: cat === '球包', shoes: cat === '球鞋', string: cat === '球线' }"
               >
                 <button
                   type="button"
@@ -362,8 +362,8 @@ onMounted(async () => {
                     <svg v-else-if="cat === '球包'" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
                       <rect x="5" y="10" width="22" height="17" rx="4" /><path d="M11 10V7a3 3 0 0 1 3-3h4a3 3 0 0 1 3 3v3M5 17h22" />
                     </svg>
-                    <svg v-else-if="cat === '手胶'" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-                      <rect x="11" y="4" width="10" height="24" rx="5" transform="rotate(18 16 16)" /><path d="m10 10 12 4M9 15l12 4M8 20l12 4" />
+                    <svg v-else-if="cat === '球鞋'" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M3 21c0-3 2-5 5-6l4-6 5 2 2 5 6 3c2 1 3 2 3 4v2H3v-4Z" /><path d="M3 25h26M11 14l5 3M16 12l4 3M20 20h5" />
                     </svg>
                     <svg v-else viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
                       <circle cx="9" cy="9" r="4" /><circle cx="23" cy="23" r="4" /><path d="M12 12 20 20M7 14c0 6 5 11 11 11" />
@@ -625,7 +625,7 @@ onMounted(async () => {
 }
 .slots-title { font-size: 14px; font-weight: 700; color: #1a2e2a; }
 .slots-sub { font-size: 12px; color: #5a726d; }
-/* 便当盒：球拍竖跨两行，球包横占右上，手胶/球线并排右下 */
+/* 便当盒：球拍竖跨两行，球包横占右上，球鞋/球线并排右下 */
 .slots-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -635,7 +635,7 @@ onMounted(async () => {
 }
 .slot.racket { grid-column: 1; grid-row: 1 / 3; }
 .slot.bag { grid-column: 2 / 4; grid-row: 1; }
-.slot.grip { grid-column: 2; grid-row: 2; }
+.slot.shoes { grid-column: 2; grid-row: 2; }
 .slot.string { grid-column: 3; grid-row: 2; }
 .slot { position: relative; min-width: 0; min-height: 0; }
 .slot-media {
@@ -757,6 +757,7 @@ onMounted(async () => {
   color: #9aa8a4; font-size: 11px;
 }
 .media-empty svg { width: 24px; height: 24px; opacity: 0.6; }
+.card-media .media-empty { border-radius: 8px; background: rgba(255, 255, 255, 0.55); }
 
 /* ===== 公共装备墙（便当盒） ===== */
 .filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 20px; }
@@ -771,7 +772,7 @@ onMounted(async () => {
 .bento-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  grid-auto-rows: 150px;
+  grid-auto-rows: 260px;
   gap: 12px;
 }
 .span-2x1 { grid-column: span 2; }
@@ -789,32 +790,44 @@ onMounted(async () => {
 }
 .bento-card:focus-within { outline: 2px solid #14665b; outline-offset: 2px; }
 .span-2x2 { padding: 20px; }
+/* 图片统一 1x1：按较短边居中裁切，不拉伸、不留白 */
 .card-media {
-  flex: 1; min-height: 0; margin: -6px -6px 10px; border-radius: 12px;
-  overflow: hidden; background: #fafafa;
+  flex: none; width: calc(100% + 12px); aspect-ratio: 1 / 1;
+  margin: -6px -6px 10px; border-radius: 12px; overflow: hidden;
+  background: #eef3f0;
 }
-.card-media :deep(img) { width: 100%; height: 100%; object-fit: cover; display: block; }
+.card-media :deep(img) {
+  width: 100%; height: 100%; object-fit: cover; object-position: center; display: block;
+}
 .card-body { flex-shrink: 0; }
 .card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .tag {
   padding: 2px 8px; border-radius: 8px; background: #e0f1ec; color: #14665b;
   font-size: 12px; font-weight: 600; letter-spacing: 0.02em;
 }
-.price { font-size: 12px; font-weight: 700; color: #8a6d1a; white-space: nowrap; }
+.price {
+  padding: 2px 8px; border-radius: 8px; background: #fff8dd;
+  font-size: 12px; font-weight: 700; color: #8a6d1a; white-space: nowrap;
+}
 .card-title {
-  margin: 6px 0 0; font-size: 14px; font-weight: 600; line-height: 1.25; color: #1a2e2a;
+  margin: 8px 0 0; font-size: 14px; font-weight: 700; line-height: 1.25;
+  color: #1a2e2a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .span-2x2 .card-title { font-size: 20px; }
-.card-sub { margin: 3px 0 0; font-size: 12px; color: #14665b; }
+.card-sub { margin: 4px 0 0; font-size: 12px; color: #5a726d; }
 .card-desc {
   margin: 6px 0 0; font-size: 12px; line-height: 1.5; color: #5a726d;
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden;
   white-space: pre-wrap;
 }
 .card-action {
-  display: inline-flex; align-items: center; gap: 4px; margin-top: 10px;
-  color: #14665b; font-size: 13px; font-weight: 500; text-decoration: none;
+  display: inline-flex; align-items: center; gap: 4px; margin-top: 8px;
+  color: #14665b; font-size: 12px; font-weight: 600; text-decoration: none;
 }
+/* 普通 1x1 卡专注方形图片，隐藏次要文字；跨列卡保留完整信息 */
+.bento-card:not(.span-2x1):not(.span-2x2) .card-desc { display: none; }
+.bento-card:not(.span-2x1):not(.span-2x2) .card-action { display: none; }
+.span-2x1 .card-media { aspect-ratio: auto; height: 130px; }
 .card-action:hover { text-decoration: underline; }
 .card-action:focus-visible { outline: 2px solid #14665b; outline-offset: 2px; border-radius: 4px; }
 .bento-card.anchor {
@@ -825,7 +838,7 @@ onMounted(async () => {
 }
 .bento-card.anchor:hover { box-shadow: 0 12px 40px rgba(20, 102, 91, 0.3); }
 .bento-card.anchor .tag { background: rgba(255, 255, 255, 0.2); color: #fff; }
-.bento-card.anchor .price { color: #e5c84b; }
+.bento-card.anchor .price { background: rgba(255, 255, 255, 0.18); color: #e5c84b; }
 .bento-card.anchor .card-title { color: #fff; }
 .bento-card.anchor .card-sub { color: rgba(255, 255, 255, 0.85); }
 .bento-card.anchor .card-desc { color: rgba(255, 255, 255, 0.8); -webkit-line-clamp: 3; }
@@ -850,7 +863,7 @@ onMounted(async () => {
   .mine-title { font-size: 17px; }
   .slot-name { font-size: 10px; padding: 4px 6px; }
   .bento-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: auto; }
-  .bento-card, .span-2x1, .span-2x2 { grid-column: span 1; grid-row: span 1; min-height: 220px; }
+  .bento-card, .span-2x1, .span-2x2 { grid-column: span 1; grid-row: span 1; min-height: 260px; }
   .span-2x2 { padding: 16px; }
   .span-2x2 .card-title { font-size: 18px; }
   .head-mark { display: none; }
