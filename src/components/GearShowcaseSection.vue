@@ -1,4 +1,4 @@
-<!-- 球友装备墙 -->
+<!-- 球友装备墙 · 公共便当盒 + 我的装备卡：头图与四件装备并列，空槽加号引导，选图回填 -->
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { listGearItems, GEAR_CATEGORY_ORDER, type GearItem } from '../api/gear'
@@ -7,10 +7,12 @@ import {
   createUserGear,
   updateUserGear,
   deleteUserGear,
-  reorderUserGear,
+  listUserGearPhotos,
   uploadUserGearPhoto,
+  deleteUserGearPhoto,
   type UserGearItem,
   type UserGearPayload,
+  type UserGearPhoto,
 } from '../api/userGear'
 import { useAuth } from '../composables/useAuth'
 import { useFeedback } from '../composables/useFeedback'
@@ -27,8 +29,6 @@ const loading = ref(true)
 const failed = ref(false)
 
 const CATEGORY_ORDER = GEAR_CATEGORY_ORDER
-
-/** 分类筛选：全部 + 数据中出现的分类 */
 const activeCategory = ref('全部')
 const categories = computed(() => {
   const set = new Set<string>()
@@ -47,8 +47,6 @@ const shown = computed(() =>
     : items.value.filter((i) => i.category === activeCategory.value),
 )
 
-/** 便当盒尺寸：按管理端 tileSize；整屏最多一张 2x2 锚点卡，其余 2x2 降级为 2x1，
- *  且最后一张不跨行避免整行只剩一张卡；单分类筛选时同样降级。 */
 const tiles = computed(() => {
   const list = shown.value
   const filtered = activeCategory.value !== '全部'
@@ -72,25 +70,22 @@ function photos(item: { photos?: string | null }): string[] {
   return (item.photos || '').split('\n').map((s) => s.trim()).filter(Boolean)
 }
 
-/* ================= 我的装备墙 ================= */
+/* ================= 我的装备卡 ================= */
+const HEADER_SLOT = '头图'
+const SLOT_CATEGORIES = ['球拍', '球包', '手胶', '球线'] as const
+type SlotKey = typeof HEADER_SLOT | (typeof SLOT_CATEGORIES)[number]
+const ALL_SLOTS: SlotKey[] = [HEADER_SLOT, ...SLOT_CATEGORIES]
+
 const myItems = ref<UserGearItem[]>([])
 const myLoading = ref(false)
 
-const myCategories = computed<string[]>(() => {
-  const set = new Set<string>(GEAR_CATEGORY_ORDER)
-  myItems.value.forEach((i) => i.category && set.add(i.category))
-  return [...set]
-})
-const groupedMyItems = computed<Record<string, UserGearItem[]>>(() => {
-  const map: Record<string, UserGearItem[]> = {}
-  myCategories.value.forEach((c) => { map[c] = [] })
-  myItems.value.forEach((i) => {
-    const key = i.category || '其他'
-    if (!map[key]) map[key] = []
-    map[key].push(i)
-  })
-  return map
-})
+function slotItem(cat: SlotKey): UserGearItem | null {
+  return myItems.value.find((i) => i.category === cat) || null
+}
+function photoOf(item: UserGearItem | null): string {
+  return item ? photos(item)[0] || '' : ''
+}
+const filledCount = computed(() => ALL_SLOTS.filter((c) => !!photoOf(slotItem(c))).length)
 
 async function loadMy(): Promise<void> {
   if (!isLoggedIn.value) {
@@ -109,70 +104,57 @@ async function loadMy(): Promise<void> {
 
 watch(isLoggedIn, () => { void loadMy() })
 
-/* ---------- 图片选择器 / 自定义表单弹窗 ---------- */
+/* ---------- 选图弹层：我的实拍图 / 装备库，两列缩略图 ---------- */
 const pickerOpen = ref(false)
-const pickerTab = ref<'library' | 'custom'>('library')
-const pickerCategory = ref(GEAR_CATEGORY_ORDER[0])
-const keyword = ref('')
+const pickTarget = ref<SlotKey>('球拍')
+const pickerTab = ref<'mine' | 'library'>('mine')
+const minePhotos = ref<UserGearPhoto[]>([])
+const mineLoading = ref(false)
 const libraryItems = ref<GearItem[]>([])
 const libraryLoading = ref(false)
+const keyword = ref('')
+const selectedPhotoUrl = ref('')
 const selectedGearId = ref<number | null>(null)
-const editingId = ref<number | null>(null)
-const saving = ref(false)
 const uploading = ref(false)
-const customFileInput = ref<HTMLInputElement | null>(null)
+const saving = ref(false)
+const galleryInput = ref<HTMLInputElement | null>(null)
 
-const form = ref({ name: '', brand: '', model: '', price: '', link: '', description: '', photos: '' })
-const formPhotos = computed<string[]>(() => photos(form.value))
+const libraryWithPhotos = computed(() => libraryItems.value.filter((g) => photos(g).length > 0))
+const hasSelection = computed(() =>
+  pickerTab.value === 'mine' ? !!selectedPhotoUrl.value : selectedGearId.value !== null,
+)
 
-function resetForm(item?: UserGearItem): void {
-  form.value = {
-    name: item?.name || '',
-    brand: item?.brand || '',
-    model: item?.model || '',
-    price: item?.price || '',
-    link: item?.link || '',
-    description: item?.description || '',
-    photos: item?.photos || '',
-  }
-}
-
-function openAdd(category: string): void {
-  editingId.value = null
-  pickerTab.value = 'library'
-  pickerCategory.value = category || GEAR_CATEGORY_ORDER[0]
-  keyword.value = ''
+function openPicker(cat: SlotKey): void {
+  pickTarget.value = cat
+  pickerOpen.value = true
+  selectedPhotoUrl.value = ''
   selectedGearId.value = null
-  resetForm()
-  pickerOpen.value = true
+  keyword.value = ''
+  pickerTab.value = 'mine'
+  void loadMinePhotos()
   void searchLibrary()
-}
-
-function openEdit(item: UserGearItem): void {
-  editingId.value = item.id
-  pickerCategory.value = item.category
-  pickerTab.value = 'custom'
-  resetForm(item)
-  pickerOpen.value = true
 }
 
 function closePicker(): void {
   pickerOpen.value = false
 }
 
-function switchTab(tab: 'library' | 'custom'): void {
-  pickerTab.value = tab
-  if (tab === 'library') void searchLibrary()
+async function loadMinePhotos(): Promise<void> {
+  mineLoading.value = true
+  try {
+    minePhotos.value = await listUserGearPhotos()
+  } catch (e) {
+    fb.toast.error(e instanceof Error ? e.message : '实拍图库加载失败')
+    minePhotos.value = []
+  } finally {
+    mineLoading.value = false
+  }
 }
-
-watch(pickerCategory, () => {
-  if (pickerOpen.value && !editingId.value && pickerTab.value === 'library') void searchLibrary()
-})
 
 async function searchLibrary(): Promise<void> {
   libraryLoading.value = true
   try {
-    libraryItems.value = await listGearItems(keyword.value, pickerCategory.value)
+    libraryItems.value = await listGearItems(keyword.value)
     selectedGearId.value = null
   } catch (e) {
     fb.toast.error(e instanceof Error ? e.message : '装备库加载失败')
@@ -182,94 +164,20 @@ async function searchLibrary(): Promise<void> {
   }
 }
 
-function payloadBase(): UserGearPayload {
-  return {
-    category: pickerCategory.value,
-    name: '',
-    brand: (form.value.brand || '').trim(),
-    model: (form.value.model || '').trim(),
-    description: (form.value.description || '').trim(),
-    price: (form.value.price || '').trim(),
-    link: (form.value.link || '').trim(),
-    photos: (form.value.photos || '').trim(),
-  }
+function triggerGalleryUpload(): void {
+  galleryInput.value?.click()
 }
 
-async function addFromLibrary(): Promise<void> {
-  const gear = libraryItems.value.find((g) => g.id === selectedGearId.value)
-  if (!gear) {
-    fb.toast.error('请先选择一件装备')
-    return
-  }
-  const payload: UserGearPayload = {
-    ...payloadBase(),
-    category: pickerCategory.value,
-    name: gear.name,
-    brand: gear.brand || '',
-    model: gear.model || '',
-    description: gear.description || '',
-    price: gear.price || '',
-    link: gear.link || '',
-    photos: gear.photos || '',
-    source: 'library',
-    sourceGearId: gear.id,
-    sort: groupedMyItems.value[pickerCategory.value]?.length || 0,
-  }
-  await submit(payload, '已添加到我的装备')
-}
-
-async function saveCustom(): Promise<void> {
-  const name = (form.value.name || '').trim()
-  if (!name) {
-    fb.toast.error('请填写装备名称')
-    return
-  }
-  const original = editingId.value ? myItems.value.find((i) => i.id === editingId.value) : null
-  const payload: UserGearPayload = {
-    ...payloadBase(),
-    name,
-    source: original?.source || 'custom',
-    sourceGearId: original?.sourceGearId ?? null,
-  }
-  await submit(payload, editingId.value ? '装备已更新' : '已添加到我的装备')
-}
-
-async function submit(payload: UserGearPayload, successMsg: string): Promise<void> {
-  saving.value = true
-  try {
-    if (editingId.value) {
-      await updateUserGear(editingId.value, payload)
-    } else {
-      await createUserGear(payload)
-    }
-    await loadMy()
-    closePicker()
-    fb.toast.success(successMsg)
-  } catch (e) {
-    fb.toast.error(e instanceof Error ? e.message : '保存失败')
-  } finally {
-    saving.value = false
-  }
-}
-
-function addPhoto(url: string): void {
-  form.value.photos = [...formPhotos.value, url].join('\n')
-}
-function removePhoto(url: string): void {
-  form.value.photos = formPhotos.value.filter((p) => p !== url).join('\n')
-}
-function triggerUpload(): void {
-  customFileInput.value?.click()
-}
-async function handleUpload(e: Event): Promise<void> {
+async function handleGalleryUpload(e: Event): Promise<void> {
   const input = e.target as HTMLInputElement
   const file = input.files?.[0]
   if (!file) return
   uploading.value = true
   try {
-    const url = await uploadUserGearPhoto(file)
-    addPhoto(url)
-    fb.toast.success('图片已上传')
+    const created = await uploadUserGearPhoto(file)
+    await loadMinePhotos()
+    selectedPhotoUrl.value = created.url
+    fb.toast.success('实拍图已上传到图库')
   } catch (err) {
     fb.toast.error(err instanceof Error ? err.message : '上传失败')
   } finally {
@@ -278,35 +186,91 @@ async function handleUpload(e: Event): Promise<void> {
   }
 }
 
-async function removeItem(item: UserGearItem): Promise<void> {
+async function removeGalleryPhoto(photo: UserGearPhoto): Promise<void> {
   const ok = await fb.confirm({
-    title: '移除装备',
-    message: `确定从「${item.category}」中移除「${item.name}」吗？`,
-    confirmText: '移除',
+    title: '删除实拍图',
+    message: '确定从图库中删除这张图片吗？已回填到槽位的图片不受影响。',
+    confirmText: '删除',
+    danger: true,
+  })
+  if (!ok) return
+  try {
+    await deleteUserGearPhoto(photo.id)
+    if (selectedPhotoUrl.value === photo.url) selectedPhotoUrl.value = ''
+    await loadMinePhotos()
+    fb.toast.success('已删除')
+  } catch (e) {
+    fb.toast.error(e instanceof Error ? e.message : '删除失败')
+  }
+}
+
+async function confirmPick(): Promise<void> {
+  let payload: UserGearPayload | null = null
+  if (pickerTab.value === 'mine') {
+    if (!selectedPhotoUrl.value) {
+      fb.toast.error('请先选择一张实拍图')
+      return
+    }
+    payload = {
+      category: pickTarget.value,
+      name: pickTarget.value === HEADER_SLOT ? '我的头图' : `${pickTarget.value}实拍`,
+      photos: selectedPhotoUrl.value,
+      source: 'custom',
+    }
+  } else {
+    const gear = libraryItems.value.find((g) => g.id === selectedGearId.value)
+    if (!gear) {
+      fb.toast.error('请先选择一件装备')
+      return
+    }
+    payload = {
+      category: pickTarget.value,
+      name: gear.name,
+      brand: gear.brand || '',
+      model: gear.model || '',
+      description: gear.description || '',
+      price: gear.price || '',
+      link: gear.link || '',
+      photos: gear.photos || '',
+      source: 'library',
+      sourceGearId: gear.id,
+    }
+  }
+
+  saving.value = true
+  try {
+    const existing = slotItem(pickTarget.value)
+    if (existing) {
+      await updateUserGear(existing.id, { ...payload, name: payload.name || existing.name })
+    } else {
+      await createUserGear(payload)
+    }
+    await loadMy()
+    closePicker()
+    fb.toast.success(`已回填到「${pickTarget.value}」`)
+  } catch (e) {
+    fb.toast.error(e instanceof Error ? e.message : '回填失败')
+  } finally {
+    saving.value = false
+  }
+}
+
+async function clearSlot(cat: SlotKey): Promise<void> {
+  const item = slotItem(cat)
+  if (!item) return
+  const ok = await fb.confirm({
+    title: '清空槽位',
+    message: `确定清空「${cat}」的图片吗？`,
+    confirmText: '清空',
     danger: true,
   })
   if (!ok) return
   try {
     await deleteUserGear(item.id)
     await loadMy()
-    fb.toast.success('已移除')
+    fb.toast.success('槽位已清空')
   } catch (e) {
-    fb.toast.error(e instanceof Error ? e.message : '移除失败')
-  }
-}
-
-async function moveItem(category: string, index: number, delta: number): Promise<void> {
-  const list = groupedMyItems.value[category] || []
-  const target = index + delta
-  if (target < 0 || target >= list.length) return
-  const ids = list.map((i) => i.id)
-  const [moved] = ids.splice(index, 1)
-  ids.splice(target, 0, moved)
-  try {
-    await reorderUserGear(ids)
-    await loadMy()
-  } catch (e) {
-    fb.toast.error(e instanceof Error ? e.message : '排序失败')
+    fb.toast.error(e instanceof Error ? e.message : '清空失败')
   }
 }
 
@@ -328,8 +292,8 @@ onMounted(async () => {
       <header class="bento-head">
         <div>
           <p class="eyebrow">BADMINTON GEAR</p>
-          <h2 class="display">装备墙</h2>
-          <p class="desc">球拍、球鞋、球线、手胶、球包</p>
+          <h2 class="display">球友装备墙</h2>
+          <p class="desc">球拍、球鞋、球线、手胶、球包——大家的选择都在这里</p>
         </div>
         <div class="head-mark" aria-hidden="true">
           <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
@@ -338,70 +302,84 @@ onMounted(async () => {
         </div>
       </header>
 
-      <!-- 我的装备墙：按分类分区，每区一个图片网格 -->
+      <!-- 我的装备卡：头图 + 四件装备并列，空槽用图标加号引导点击 -->
       <div class="mine-block">
         <div class="mine-head">
           <div>
             <p class="eyebrow">MY GEAR</p>
-            <h3 class="mine-title">我的装备墙</h3>
-            <p class="desc">按分类展示你的装备：从装备库一键选择，或上传自己的图片</p>
+            <h3 class="mine-title">我的装备卡</h3>
+            <p class="desc">头图与四件装备并列，空槽用图标加号引导点击</p>
           </div>
-          <button v-if="isLoggedIn" type="button" class="mine-add" @click="openAdd(GEAR_CATEGORY_ORDER[0])">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14" /></svg>
-            添加装备
-          </button>
+          <span class="mine-count">已上图 {{ filledCount }}/{{ ALL_SLOTS.length }}</span>
         </div>
 
         <div v-if="!isLoggedIn" class="mine-login">
-          <p>登录后即可展示属于你的装备网格</p>
+          <p>登录后即可维护你的头图和装备卡片</p>
           <button type="button" class="btn-primary" @click="emit('login')">登录 / 注册</button>
         </div>
 
-        <div v-else-if="myLoading" class="mine-loading">装备加载中…</div>
+        <div v-else-if="myLoading" class="mine-loading">装备卡加载中…</div>
 
-        <div v-else class="mine-groups">
-          <div v-for="cat in myCategories" :key="cat" class="mine-group">
-            <div class="group-head">
-              <h4>
-                <span class="group-dot" aria-hidden="true"></span>
-                {{ cat }}
-                <span class="group-count">{{ groupedMyItems[cat]?.length || 0 }}</span>
-              </h4>
-              <button type="button" class="group-add" @click="openAdd(cat)">+ 添加</button>
+        <article v-else class="gear-card">
+          <button
+            type="button"
+            class="card-cover"
+            :class="{ filled: !!photoOf(slotItem('头图')) }"
+            @click="openPicker('头图')"
+          >
+            <SmartImage v-if="photoOf(slotItem('头图'))" :src="photoOf(slotItem('头图'))" alt="我的头图" />
+            <span v-else class="cover-empty">
+              <span class="cover-empty-title">个人个性化</span>
+              <span class="cover-plus">+</span>
+            </span>
+            <span v-if="photoOf(slotItem('头图'))" class="cover-title">个人个性化</span>
+            <span v-if="photoOf(slotItem('头图'))" class="cover-edit">更换头图</span>
+          </button>
+
+          <div class="gear-body">
+            <div class="slots-head">
+              <span class="slots-title">我的装备</span>
+              <span class="slots-sub">已上图 {{ filledCount }}/{{ ALL_SLOTS.length }}</span>
             </div>
-            <div class="mine-grid">
-              <article v-for="(it, idx) in groupedMyItems[cat]" :key="it.id" class="mine-card">
-                <div class="mine-media">
-                  <SmartImage v-if="photos(it).length" :src="photos(it)[0]" :alt="it.name" />
-                  <div v-else class="media-empty">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-                      <rect x="4" y="3" width="16" height="18" rx="2" /><path d="M8 8h8M8 12h8M8 16h5" />
+            <div class="slots-grid">
+              <div
+                v-for="cat in SLOT_CATEGORIES"
+                :key="cat"
+                class="slot"
+                :class="{ racket: cat === '球拍', bag: cat === '球包', grip: cat === '手胶', string: cat === '球线' }"
+              >
+                <button
+                  type="button"
+                  class="slot-media"
+                  :class="{ filled: !!photoOf(slotItem(cat)) }"
+                  @click="openPicker(cat)"
+                >
+                  <SmartImage v-if="photoOf(slotItem(cat))" :src="photoOf(slotItem(cat))" :alt="cat" />
+                  <span v-else class="slot-empty">
+                    <svg v-if="cat === '球拍'" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                      <ellipse cx="18" cy="11" rx="8" ry="9" /><path d="M14 18 6 28M8 26l-2 3M4 24l3 3" />
                     </svg>
-                    <span>暂无图片</span>
-                  </div>
-                  <span class="source-badge" :class="it.source">{{ it.source === 'library' ? '装备库' : '自定义' }}</span>
-                </div>
-                <div class="mine-info">
-                  <div class="mine-name" :title="it.name">{{ it.name }}</div>
-                  <div class="mine-sub">{{ [it.brand, it.model].filter(Boolean).join(' · ') || '未填写品牌型号' }}</div>
-                </div>
-                <div class="mine-actions">
-                  <button type="button" class="group-action" title="前移" :disabled="idx === 0" @click="moveItem(cat, idx, -1)">←</button>
-                  <button type="button" class="group-action" title="后移" :disabled="idx === (groupedMyItems[cat]?.length || 0) - 1" @click="moveItem(cat, idx, 1)">→</button>
-                  <button type="button" class="group-action" title="编辑" @click="openEdit(it)">编辑</button>
-                  <button type="button" class="group-action danger" title="移除" @click="removeItem(it)">移除</button>
-                </div>
-              </article>
-              <button type="button" class="mine-card add-tile" @click="openAdd(cat)">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14" /></svg>
-                <span>添加{{ cat }}</span>
-              </button>
+                    <svg v-else-if="cat === '球包'" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="5" y="10" width="22" height="17" rx="4" /><path d="M11 10V7a3 3 0 0 1 3-3h4a3 3 0 0 1 3 3v3M5 17h22" />
+                    </svg>
+                    <svg v-else-if="cat === '手胶'" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="11" y="4" width="10" height="24" rx="5" transform="rotate(18 16 16)" /><path d="m10 10 12 4M9 15l12 4M8 20l12 4" />
+                    </svg>
+                    <svg v-else viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                      <circle cx="9" cy="9" r="4" /><circle cx="23" cy="23" r="4" /><path d="M12 12 20 20M7 14c0 6 5 11 11 11" />
+                    </svg>
+                    <span class="slot-plus">+</span>
+                  </span>
+                  <span class="slot-name">{{ cat }}</span>
+                </button>
+                <button v-if="photoOf(slotItem(cat))" type="button" class="slot-clear" title="清空槽位" @click="clearSlot(cat)">×</button>
+              </div>
             </div>
           </div>
-        </div>
+        </article>
       </div>
 
-      <!-- 分类筛选：沿用项目锚点风格，间隙与网格统一 16px -->
+      <!-- 分类筛选（公共装备库） -->
       <div v-if="!loading && categories.length > 1" class="filters" role="tablist" aria-label="装备分类">
         <button
           v-for="c in categories"
@@ -415,14 +393,12 @@ onMounted(async () => {
         >{{ c }}</button>
       </div>
 
-      <!-- 加载骨架 -->
       <div v-if="loading" class="bento-grid" aria-label="装备加载中">
         <div v-for="n in 6" :key="n" class="bento-card skeleton" :class="n === 1 ? 'span-2x2' : ''">
           <div class="sk-line sk-lg"></div><div class="sk-line sk-sm"></div>
         </div>
       </div>
 
-      <!-- 便当盒网格（公共装备库，加载失败时不渲染） -->
       <div v-else-if="!failed && items.length" class="bento-grid">
         <article
           v-for="t in tiles"
@@ -464,103 +440,74 @@ onMounted(async () => {
       </div>
     </div>
 
-    <!-- 装备选择器 / 自定义上传弹窗 -->
+    <!-- 选图弹层：两列缩略图，选中带对勾，确认回填对应格子 -->
     <Teleport to="body">
       <div v-if="pickerOpen" class="pick-mask" @click.self="closePicker">
-        <div class="pick-modal" role="dialog" aria-modal="true" aria-label="添加装备">
-          <div class="pick-head">
-            <h3>{{ editingId ? '编辑装备' : '添加装备' }}</h3>
+        <div class="pick-sheet" role="dialog" aria-modal="true" :aria-label="`为${pickTarget}选图`">
+          <div class="sheet-head">
+            <h3>为「{{ pickTarget }}」选图</h3>
             <button type="button" class="pick-close" aria-label="关闭" @click="closePicker">×</button>
           </div>
-
-          <div v-if="!editingId" class="pick-tabs" role="tablist">
-            <button type="button" role="tab" :class="{ active: pickerTab === 'library' }" @click="switchTab('library')">从装备库选择</button>
-            <button type="button" role="tab" :class="{ active: pickerTab === 'custom' }" @click="switchTab('custom')">自定义上传</button>
+          <div class="sheet-tabs" role="tablist">
+            <button type="button" role="tab" :class="{ active: pickerTab === 'mine' }" @click="pickerTab = 'mine'">我的实拍图</button>
+            <button type="button" role="tab" :class="{ active: pickerTab === 'library' }" @click="pickerTab = 'library'">装备库</button>
           </div>
 
-          <div class="pick-body">
-            <label class="field">
-              <span>分类</span>
-              <select v-model="pickerCategory" :disabled="!!editingId">
-                <option v-for="c in GEAR_CATEGORY_ORDER" :key="c" :value="c">{{ c }}</option>
-              </select>
-            </label>
+          <div class="sheet-body">
+            <div v-if="pickerTab === 'mine'" class="thumb-grid">
+              <button type="button" class="thumb upload-thumb" @click="triggerGalleryUpload">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14" /></svg>
+                <span>{{ uploading ? '上传中…' : '上传实拍图' }}</span>
+              </button>
+              <div
+                v-for="p in minePhotos"
+                :key="p.id"
+                class="thumb"
+                :class="{ selected: selectedPhotoUrl === p.url }"
+                role="button"
+                tabindex="0"
+                @click="selectedPhotoUrl = p.url"
+                @keydown.enter.prevent="selectedPhotoUrl = p.url"
+              >
+                <SmartImage :src="p.url" :alt="`实拍图 ${p.id}`" />
+                <span v-if="selectedPhotoUrl === p.url" class="thumb-check" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7" /></svg>
+                </span>
+                <button type="button" class="thumb-del" aria-label="删除图片" @click.stop="removeGalleryPhoto(p)">×</button>
+              </div>
+              <div v-if="!mineLoading && !minePhotos.length" class="sheet-hint">还没有实拍图，先上传一张吧</div>
+              <input ref="galleryInput" type="file" accept="image/*" hidden @change="handleGalleryUpload" />
+            </div>
 
-            <template v-if="pickerTab === 'library' && !editingId">
+            <template v-else>
               <div class="search-row">
                 <input v-model="keyword" type="search" placeholder="搜索装备名称 / 品牌 / 型号" @keyup.enter="searchLibrary" />
                 <button type="button" class="btn-outline" @click="searchLibrary">搜索</button>
               </div>
-              <div v-if="libraryLoading" class="lib-hint">装备库加载中…</div>
-              <div v-else-if="!libraryItems.length" class="lib-hint">没有找到装备，可切换「自定义上传」添加</div>
-              <div v-else class="lib-grid">
+              <div class="thumb-grid">
                 <button
-                  v-for="g in libraryItems"
+                  v-for="g in libraryWithPhotos"
                   :key="g.id"
                   type="button"
-                  class="lib-card"
+                  class="thumb"
                   :class="{ selected: selectedGearId === g.id }"
                   @click="selectedGearId = g.id"
                 >
-                  <div class="lib-media">
-                    <SmartImage v-if="photos(g).length" :src="photos(g)[0]" :alt="g.name" />
-                    <div v-else class="media-empty">
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-                        <rect x="4" y="3" width="16" height="18" rx="2" /><path d="M8 8h8M8 12h8M8 16h5" />
-                      </svg>
-                    </div>
-                  </div>
-                  <span class="lib-name">{{ g.name }}</span>
-                  <span class="lib-sub">{{ g.brand || g.category }}</span>
+                  <SmartImage :src="photos(g)[0]" :alt="g.name" />
+                  <span class="thumb-name">{{ g.name }}</span>
+                  <span v-if="selectedGearId === g.id" class="thumb-check" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7" /></svg>
+                  </span>
                 </button>
-              </div>
-            </template>
-
-            <template v-else>
-              <label class="field">
-                <span>装备名称 <em>*</em></span>
-                <input v-model="form.name" maxlength="100" placeholder="如：尤尼克斯 AX100ZZ" />
-              </label>
-              <div class="field-row">
-                <label class="field"><span>品牌</span><input v-model="form.brand" maxlength="64" placeholder="如：YONEX" /></label>
-                <label class="field"><span>型号</span><input v-model="form.model" maxlength="100" placeholder="如：天斧 100ZZ" /></label>
-              </div>
-              <div class="field-row">
-                <label class="field"><span>参考价格</span><input v-model="form.price" maxlength="32" placeholder="如 ¥1500 左右" /></label>
-                <label class="field"><span>参考链接</span><input v-model="form.link" maxlength="255" placeholder="选填" /></label>
-              </div>
-              <label class="field">
-                <span>简介</span>
-                <textarea v-model="form.description" rows="2" maxlength="2000" placeholder="简单说说你的使用感受"></textarea>
-              </label>
-              <div class="field">
-                <span>装备图片</span>
-                <div class="photo-grid">
-                  <div v-for="url in formPhotos" :key="url" class="photo-thumb">
-                    <SmartImage :src="url" alt="装备图片" />
-                    <button type="button" class="photo-remove" aria-label="移除图片" @click="removePhoto(url)">×</button>
-                  </div>
-                  <button type="button" class="photo-add" @click="triggerUpload">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14" /></svg>
-                    {{ uploading ? '上传中…' : '上传图片' }}
-                  </button>
-                </div>
-                <input ref="customFileInput" type="file" accept="image/*" hidden @change="handleUpload" />
+                <div v-if="!libraryLoading && !libraryWithPhotos.length" class="sheet-hint">没有找到带图片的装备</div>
               </div>
             </template>
           </div>
 
-          <div class="pick-foot">
+          <div class="sheet-foot">
             <button type="button" class="btn-ghost" @click="closePicker">取消</button>
-            <button
-              v-if="pickerTab === 'library' && !editingId"
-              type="button"
-              class="btn-primary"
-              :disabled="!selectedGearId || saving"
-              @click="addFromLibrary"
-            >添加到我的装备</button>
-            <button v-else type="button" class="btn-primary" :disabled="saving" @click="saveCustom">
-              {{ editingId ? '保存修改' : '添加装备' }}
+            <button type="button" class="btn-primary" :disabled="!hasSelection || saving" @click="confirmPick">
+              {{ saving ? '回填中…' : '确认回填' }}
             </button>
           </div>
         </div>
@@ -592,36 +539,28 @@ onMounted(async () => {
 }
 .head-mark svg { width: 28px; height: 28px; }
 
-/* ===== 我的装备墙 ===== */
+/* ===== 我的装备卡 ===== */
 .mine-block {
   margin-bottom: 32px; padding: 20px;
   background: #fff; border: 1px solid #eceae4; border-radius: 16px;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.02);
+  box-shadow: 0 2px 10px rgba(20, 102, 91, 0.05);
 }
 .mine-head {
-  display: flex; align-items: flex-start; justify-content: space-between; gap: 16px;
-  margin-bottom: 24px;
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+  margin-bottom: 18px;
 }
 .mine-title { margin: 0; font-size: 18px; font-weight: 700; color: #1a2e2a; }
-.mine-add {
-  display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0;
-  padding: 9px 14px; border: none; border-radius: 10px;
-  background: #e5c84b; color: #1a2e2a; font-size: 14px; font-weight: 700;
-  cursor: pointer; transition: background 0.2s ease-out, transform 0.15s ease-out;
-}
-.mine-add:hover { background: #d9ba3c; transform: translateY(-1px); }
-.mine-add svg { width: 16px; height: 16px; }
-.mine-add:focus-visible, .group-add:focus-visible, .btn-primary:focus-visible,
-.btn-outline:focus-visible, .btn-ghost:focus-visible, .filter:focus-visible,
-.group-action:focus-visible, .photo-add:focus-visible, .photo-remove:focus-visible,
-.lib-card:focus-visible, .pick-close:focus-visible, .mine-card.add-tile:focus-visible {
-  outline: 2px solid #14665b; outline-offset: 2px;
+.mine-count {
+  flex-shrink: 0; padding: 4px 10px; border-radius: 999px;
+  background: #fff8dd; color: #8a6d1a; font-size: 12px; font-weight: 700;
 }
 .mine-login, .mine-loading {
   display: flex; align-items: center; justify-content: center; gap: 16px;
-  min-height: 120px; border: 1px dashed #d8e3df; border-radius: 16px;
+  min-height: 120px; border: 1px dashed #d8e3df; border-radius: 12px;
   background: #f7faf8; color: #5a726d; font-size: 14px;
 }
+.mine-login p { margin: 0; }
+
 .btn-primary {
   padding: 9px 16px; border: none; border-radius: 9px;
   background: #14665b; color: #fff; font-size: 14px; font-weight: 600; cursor: pointer;
@@ -630,9 +569,9 @@ onMounted(async () => {
 .btn-primary:hover:not(:disabled) { background: #11574d; }
 .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
 .btn-outline {
-  padding: 9px 16px; border: 1px solid #14665b; border-radius: 9px;
-  background: #fff; color: #14665b; font-size: 14px; font-weight: 600; cursor: pointer;
-  transition: background 0.2s ease-out;
+  padding: 9px 14px; border: 1px solid #14665b; border-radius: 9px;
+  background: #fff; color: #14665b; font-size: 13px; font-weight: 600; cursor: pointer;
+  white-space: nowrap;
 }
 .btn-outline:hover { background: #eef6f3; }
 .btn-ghost {
@@ -641,164 +580,175 @@ onMounted(async () => {
 }
 .btn-ghost:hover { background: #f4f8f6; }
 
-.mine-groups { display: flex; flex-direction: column; gap: 24px; }
-.group-head {
+/* 卡片宽高自适应容器，内部按线框比例锁死：标题栏 + 3 列 × 2 行便当盒 */
+.gear-card {
+  width: 100%;
+  overflow: hidden; border: 1px solid #dfe9e5; border-radius: 14px; background: #fff;
+}
+.card-cover {
+  position: relative; display: block; width: 100%; aspect-ratio: 6.5 / 1; flex-shrink: 0;
+  padding: 0; border: 1px solid #dfe9e5; border-bottom: none;
+  overflow: hidden; background: #f4f7f5; cursor: pointer;
+}
+.card-cover :deep(img) { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cover-empty {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  color: #1a2e2a; font-size: 14px; font-weight: 600;
+}
+.cover-empty-title { line-height: 1; }
+.cover-plus {
+  position: absolute; right: 12px; top: 50%; transform: translateY(-50%);
+  width: 20px; height: 20px; display: flex; align-items: center; justify-content: center;
+  border-radius: 50%; background: #e5c84b; color: #1a2e2a;
+  font-size: 15px; line-height: 1; font-weight: 700;
+}
+.cover-title {
+  position: absolute; left: 14px; bottom: 12px;
+  color: #fff; font-size: 16px; font-weight: 700;
+  text-shadow: 0 1px 6px rgba(11, 40, 35, 0.6);
+}
+.cover-edit {
+  position: absolute; right: 10px; bottom: 10px; padding: 4px 10px;
+  border-radius: 999px; background: rgba(11, 40, 35, 0.6); color: #fff; font-size: 11px;
+}
+.card-cover:focus-visible, .slot-media:focus-visible, .thumb:focus-visible,
+.btn-primary:focus-visible, .btn-outline:focus-visible, .btn-ghost:focus-visible,
+.filter:focus-visible, .slot-clear:focus-visible, .thumb-del:focus-visible,
+.pick-close:focus-visible {
+  outline: 2px solid #14665b; outline-offset: 2px;
+}
+
+.gear-body { padding: 14px; }
+.slots-head {
   display: flex; align-items: center; justify-content: space-between;
   margin-bottom: 12px;
 }
-.group-head h4 {
-  display: flex; align-items: center; gap: 8px; margin: 0;
-  font-size: 16px; font-weight: 700; color: #1a2e2a;
+.slots-title { font-size: 14px; font-weight: 700; color: #1a2e2a; }
+.slots-sub { font-size: 12px; color: #5a726d; }
+/* 便当盒：球拍竖跨两行，球包横占右上，手胶/球线并排右下 */
+.slots-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  aspect-ratio: 3 / 2;
+  gap: 6px;
 }
-.group-dot { width: 8px; height: 8px; border-radius: 50%; background: #e5c84b; }
-.group-count {
-  padding: 1px 7px; border-radius: 999px; background: #eef6f3;
-  color: #14665b; font-size: 12px; font-weight: 600;
+.slot.racket { grid-column: 1; grid-row: 1 / 3; }
+.slot.bag { grid-column: 2 / 4; grid-row: 1; }
+.slot.grip { grid-column: 2; grid-row: 2; }
+.slot.string { grid-column: 3; grid-row: 2; }
+.slot { position: relative; min-width: 0; min-height: 0; }
+.slot-media {
+  position: relative; display: block; width: 100%; height: 100%; padding: 0;
+  border: 1px solid #dfe9e5; border-radius: 10px; overflow: hidden;
+  background: #f8fbfa; cursor: pointer;
 }
-.group-add {
-  border: none; background: transparent; color: #14665b;
-  font-size: 13px; font-weight: 600; cursor: pointer; padding: 4px 8px; border-radius: 6px;
+.slot-media :deep(img) { width: 100%; height: 100%; object-fit: cover; display: block; }
+.slot-media:hover { border-color: #14665b; }
+.slot-empty {
+  position: relative; width: 100%; height: 100%;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  color: #14665b;
 }
-.group-add:hover { background: #eef6f3; }
+.slot-empty > svg { width: 24px; height: 24px; opacity: 0.75; }
+.slot-plus {
+  position: absolute; top: 5px; right: 5px; width: 17px; height: 17px;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 50%; background: #e5c84b; color: #1a2e2a;
+  font-size: 13px; line-height: 1; font-weight: 700;
+}
+.slot-name {
+  position: absolute; left: 0; right: 0; bottom: 0; padding: 5px 8px;
+  color: #1a2e2a; font-size: 11px; font-weight: 600; text-align: left;
+}
+.slot-media.filled .slot-name {
+  color: #fff; background: linear-gradient(transparent, rgba(11, 40, 35, 0.7));
+}
+.slot-clear {
+  position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; padding: 0;
+  border: none; border-radius: 50%; background: rgba(11, 40, 35, 0.72); color: #fff;
+  font-size: 14px; line-height: 20px; cursor: pointer;
+}
 
-.mine-grid {
-  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px;
-}
-.mine-card {
-  position: relative; min-width: 0; padding: 10px;
-  border: 1px solid #eceae4; border-radius: 14px; background: #fff;
-  box-shadow: 0 1px 4px rgba(20, 102, 91, 0.05);
-  transition: transform 0.2s ease-out, box-shadow 0.2s ease-out;
-}
-.mine-card:hover { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(20, 102, 91, 0.12); }
-.mine-media {
-  position: relative; width: 100%; aspect-ratio: 1 / 1; overflow: hidden;
-  border-radius: 10px; background: #f5f7f5;
-}
-.mine-media :deep(img) { width: 100%; height: 100%; object-fit: cover; display: block; }
-.source-badge {
-  position: absolute; top: 6px; left: 6px; padding: 2px 6px; border-radius: 6px;
-  font-size: 10px; font-weight: 600; line-height: 1.5;
-}
-.source-badge.library { background: rgba(20, 102, 91, 0.88); color: #fff; }
-.source-badge.custom { background: rgba(229, 200, 75, 0.94); color: #1a2e2a; }
-.mine-info { padding: 8px 2px 4px; }
-.mine-name {
-  font-size: 13px; font-weight: 600; color: #1a2e2a;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-.mine-sub {
-  margin-top: 2px; font-size: 11px; color: #5a726d;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-.mine-actions {
-  display: flex; gap: 4px; flex-wrap: wrap; border-top: 1px solid #f0f2f0; padding-top: 8px;
-}
-.group-action {
-  flex: 1; min-width: 30px; padding: 4px 2px; border: 1px solid #e6ece9; border-radius: 6px;
-  background: #fff; color: #14665b; font-size: 11px; cursor: pointer;
-  transition: background 0.15s ease-out;
-}
-.group-action:hover:not(:disabled) { background: #eef6f3; }
-.group-action.danger { color: #b33a2e; }
-.group-action.danger:hover { background: #fdf1ef; }
-.group-action:disabled { opacity: 0.35; cursor: not-allowed; }
-.mine-card.add-tile {
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
-  min-height: 100%; border: 1px dashed #b8ccc5; background: #f8fbfa;
-  color: #14665b; font-size: 13px; cursor: pointer;
-}
-.mine-card.add-tile:hover { background: #eef6f3; transform: none; }
-.mine-card.add-tile svg { width: 24px; height: 24px; }
-
-/* ===== 弹窗 ===== */
+/* ===== 选图弹层 ===== */
 .pick-mask {
   position: fixed; inset: 0; z-index: 2100; padding: 16px;
   background: rgba(11, 40, 35, 0.48); backdrop-filter: blur(2px);
   display: flex; align-items: center; justify-content: center;
 }
-.pick-modal {
-  width: 620px; max-width: 100%; max-height: min(86vh, 760px);
+.pick-sheet {
+  width: 560px; max-width: 100%; max-height: min(82vh, 680px);
   display: flex; flex-direction: column;
   background: #fff; border-radius: 18px; overflow: hidden;
   box-shadow: 0 20px 60px rgba(11, 40, 35, 0.28);
 }
-.pick-head {
+.sheet-head {
   display: flex; align-items: center; justify-content: space-between;
-  padding: 18px 22px 12px;
+  padding: 16px 20px 12px;
 }
-.pick-head h3 { margin: 0; font-size: 17px; font-weight: 700; color: #1a2e2a; }
+.sheet-head h3 { margin: 0; font-size: 16px; font-weight: 700; color: #1a2e2a; }
 .pick-close {
   border: none; background: transparent; color: #9aa8a4; font-size: 22px; line-height: 1;
   cursor: pointer; padding: 2px 6px; border-radius: 6px;
 }
 .pick-close:hover { background: #f4f4f2; color: #1a2e2a; }
-.pick-tabs {
-  display: flex; gap: 8px; padding: 0 22px 12px; border-bottom: 1px solid #f0f2f0;
+.sheet-tabs {
+  display: flex; gap: 8px; padding: 0 20px 12px; border-bottom: 1px solid #f0f2f0;
 }
-.pick-tabs button {
+.sheet-tabs button {
   padding: 7px 14px; border: 1px solid transparent; border-radius: 8px;
   background: transparent; color: #5a726d; font-size: 13px; font-weight: 600; cursor: pointer;
 }
-.pick-tabs button.active { background: #eef6f3; border-color: #d8e8e2; color: #14665b; }
-.pick-body {
-  flex: 1; min-height: 0; overflow-y: auto; padding: 18px 22px;
-  display: flex; flex-direction: column; gap: 14px;
+.sheet-tabs button.active { background: #eef6f3; border-color: #d8e8e2; color: #14665b; }
+.sheet-body {
+  flex: 1; min-height: 0; overflow-y: auto; padding: 16px 20px;
 }
-.field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.field > span { font-size: 12px; font-weight: 600; color: #5a726d; }
-.field em { color: #b33a2e; font-style: normal; }
-.field input, .field select, .field textarea {
-  width: 100%; padding: 9px 11px; border: 1px solid #dfe6e3; border-radius: 9px;
+.search-row { display: flex; gap: 8px; margin-bottom: 12px; }
+.search-row input {
+  flex: 1; min-width: 0; padding: 9px 11px; border: 1px solid #dfe6e3; border-radius: 9px;
   background: #fff; color: #1a2e2a; font-family: inherit; font-size: 13px;
-  transition: border-color 0.18s ease-out, box-shadow 0.18s ease-out;
 }
-.field input:focus, .field select:focus, .field textarea:focus {
-  outline: none; border-color: #14665b; box-shadow: 0 0 0 3px rgba(20, 102, 91, 0.1);
+.search-row input:focus { outline: none; border-color: #14665b; box-shadow: 0 0 0 3px rgba(20, 102, 91, 0.1); }
+.thumb-grid {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;
 }
-.field textarea { resize: vertical; }
-.field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.search-row { display: flex; gap: 8px; }
-.search-row input { flex: 1; }
-.lib-hint {
-  padding: 28px 12px; text-align: center; color: #9aa8a4; font-size: 13px;
-  background: #fafbfa; border-radius: 10px;
+.thumb {
+  position: relative; padding: 0; border: 2px solid transparent; border-radius: 10px;
+  overflow: hidden; background: #f5f7f5; cursor: pointer; aspect-ratio: 4 / 3;
 }
-.lib-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
-.lib-card {
-  display: flex; flex-direction: column; gap: 4px; padding: 6px;
-  border: 2px solid transparent; border-radius: 10px; background: #fafbfa;
-  text-align: left; cursor: pointer; transition: border-color 0.18s ease-out, background 0.18s ease-out;
+.thumb :deep(img) { width: 100%; height: 100%; object-fit: cover; display: block; }
+.thumb:hover { border-color: #b8ccc5; }
+.thumb.selected { border-color: #e5c84b; }
+.thumb-check {
+  position: absolute; top: 6px; right: 6px; width: 22px; height: 22px;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 50%; background: #14665b; color: #fff;
 }
-.lib-card:hover { background: #eef6f3; }
-.lib-card.selected { border-color: #e5c84b; background: #fffdf5; }
-.lib-media {
-  width: 100%; aspect-ratio: 1 / 1; overflow: hidden; border-radius: 7px; background: #f0f3f1;
+.thumb-check svg { width: 14px; height: 14px; }
+.thumb-del {
+  position: absolute; bottom: 6px; right: 6px; width: 20px; height: 20px;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 50%; background: rgba(0, 0, 0, 0.55); color: #fff; font-size: 14px;
 }
-.lib-media :deep(img) { width: 100%; height: 100%; object-fit: cover; display: block; }
-.lib-name {
-  font-size: 12px; font-weight: 600; color: #1a2e2a;
+.thumb-name {
+  position: absolute; left: 0; right: 0; bottom: 0; padding: 4px 8px;
+  background: linear-gradient(transparent, rgba(11, 40, 35, 0.65));
+  color: #fff; font-size: 11px; text-align: left;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.lib-sub { font-size: 11px; color: #5a726d; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.photo-grid { display: flex; flex-wrap: wrap; gap: 8px; }
-.photo-thumb { position: relative; width: 72px; height: 72px; border-radius: 8px; overflow: hidden; }
-.photo-thumb :deep(img) { width: 100%; height: 100%; object-fit: cover; display: block; }
-.photo-remove {
-  position: absolute; top: 2px; right: 2px; width: 18px; height: 18px; padding: 0;
-  border: none; border-radius: 50%; background: rgba(0, 0, 0, 0.55); color: #fff;
-  font-size: 13px; line-height: 18px; cursor: pointer;
+.upload-thumb {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  border: 1px dashed #b8ccc5; background: #f8fbfa; color: #14665b; font-size: 12px;
 }
-.photo-add {
-  width: 72px; height: 72px; display: flex; flex-direction: column; align-items: center;
-  justify-content: center; gap: 2px; border: 1px dashed #b8ccc5; border-radius: 8px;
-  background: #f8fbfa; color: #14665b; font-size: 10px; cursor: pointer;
+.upload-thumb:hover { background: #eef6f3; border-color: #14665b; }
+.upload-thumb svg { width: 22px; height: 22px; }
+.sheet-hint {
+  grid-column: 1 / -1; padding: 24px 12px; text-align: center;
+  color: #9aa8a4; font-size: 13px; background: #fafbfa; border-radius: 10px;
 }
-.photo-add svg { width: 18px; height: 18px; }
-.photo-add:hover { background: #eef6f3; }
-.pick-foot {
+.sheet-foot {
   display: flex; justify-content: flex-end; gap: 10px;
-  padding: 14px 22px 18px; border-top: 1px solid #f0f2f0;
+  padding: 14px 20px 18px; border-top: 1px solid #f0f2f0;
 }
 
 .media-empty {
@@ -808,16 +758,15 @@ onMounted(async () => {
 }
 .media-empty svg { width: 24px; height: 24px; opacity: 0.6; }
 
-/* ===== 公共装备墙 ===== */
+/* ===== 公共装备墙（便当盒） ===== */
 .filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 20px; }
 .filter {
-  padding: 8px 16px; border: 1px solid #f4f4f5; border-radius: 12px;
+  padding: 8px 16px; border: 1px solid #eceae4; border-radius: 10px;
   background: #fff; color: #5a726d; font-family: inherit; font-size: 14px; font-weight: 500;
   cursor: pointer; transition: all 0.2s ease-out;
 }
 .filter:hover { border-color: #14665b; color: #14665b; }
 .filter.active { background: #14665b; border-color: #14665b; color: #fff; }
-.filter:focus-visible { outline: 2px solid #14665b; outline-offset: 2px; }
 
 .bento-grid {
   display: grid;
@@ -827,7 +776,6 @@ onMounted(async () => {
 }
 .span-2x1 { grid-column: span 2; }
 .span-2x2 { grid-column: span 2; grid-row: span 2; }
-
 .bento-card {
   position: relative; display: flex; flex-direction: column;
   min-width: 0; overflow: hidden;
@@ -837,11 +785,10 @@ onMounted(async () => {
 }
 .bento-card:hover {
   transform: translateY(-4px) scale(1.01);
-  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.08);
+  box-shadow: 0 8px 30px rgba(20, 102, 91, 0.12);
 }
 .bento-card:focus-within { outline: 2px solid #14665b; outline-offset: 2px; }
 .span-2x2 { padding: 20px; }
-
 .card-media {
   flex: 1; min-height: 0; margin: -6px -6px 10px; border-radius: 12px;
   overflow: hidden; background: #fafafa;
@@ -866,12 +813,10 @@ onMounted(async () => {
 }
 .card-action {
   display: inline-flex; align-items: center; gap: 4px; margin-top: 10px;
-  color: #14665b; font-size: 14px; font-weight: 500; text-decoration: none;
+  color: #14665b; font-size: 13px; font-weight: 500; text-decoration: none;
 }
 .card-action:hover { text-decoration: underline; }
 .card-action:focus-visible { outline: 2px solid #14665b; outline-offset: 2px; border-radius: 4px; }
-
-/* 锚点卡：整屏最多一张，墨绿→青绿渐变替代蓝紫，保持品牌色 */
 .bento-card.anchor {
   border-color: transparent;
   background: linear-gradient(135deg, #14665b 0%, #0e4a43 100%);
@@ -887,8 +832,6 @@ onMounted(async () => {
 .bento-card.anchor .card-action { color: #e5c84b; }
 .bento-card.anchor .card-media { background: rgba(255, 255, 255, 0.12); }
 .bento-card.anchor .media-empty { color: rgba(255, 255, 255, 0.7); }
-
-/* 骨架屏 */
 .skeleton { gap: 10px; justify-content: flex-end; }
 .sk-line {
   height: 14px; border-radius: 8px;
@@ -899,30 +842,30 @@ onMounted(async () => {
 .sk-sm { width: 40%; }
 @keyframes shimmer { to { background-position: -200% 0; } }
 
-/* 小屏 2 列、窄屏 1 列：尺寸降级，顺序不变；版块内边距由全局 .section 统一控制 */
 @media (max-width: 640px) {
+  .pick-mask { align-items: flex-end; padding: 0; }
+  .pick-sheet { border-radius: 18px 18px 0 0; max-height: 86vh; }
+  .mine-block { padding: 16px; border-radius: 14px; }
+  .mine-head { flex-direction: column; }
+  .mine-title { font-size: 17px; }
+  .slot-name { font-size: 10px; padding: 4px 6px; }
   .bento-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: auto; }
   .bento-card, .span-2x1, .span-2x2 { grid-column: span 1; grid-row: span 1; min-height: 220px; }
   .span-2x2 { padding: 16px; }
   .span-2x2 .card-title { font-size: 18px; }
   .head-mark { display: none; }
-  .mine-block { padding: 16px; border-radius: 14px; }
-  .mine-head { flex-direction: column; }
-  .mine-title { font-size: 17px; }
-  .mine-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-  .mine-card { padding: 8px; }
-  .field-row { grid-template-columns: 1fr; }
-  .lib-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .pick-head, .pick-body, .pick-foot { padding-left: 16px; padding-right: 16px; }
 }
 @media (max-width: 420px) {
   .bento-grid { grid-template-columns: 1fr; }
   .span-2x1, .span-2x2 { grid-column: span 1; }
   .display { font-size: 20px; }
+  .slot-empty > svg { width: 20px; height: 20px; }
+  .sheet-body { padding: 14px 16px; }
+  .sheet-head, .sheet-tabs, .sheet-foot { padding-left: 16px; padding-right: 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .bento-card, .filter, .mine-card, .mine-add, .btn-primary { transition: none; }
-  .bento-card:hover, .mine-card:hover, .mine-add:hover { transform: none; }
+  .bento-card, .filter, .btn-primary { transition: none; }
+  .bento-card:hover { transform: none; }
   .sk-line { animation: none; }
 }
 </style>

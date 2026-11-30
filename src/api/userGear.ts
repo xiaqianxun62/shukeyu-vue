@@ -57,7 +57,26 @@ export function reorderUserGear(ids: number[]): Promise<void> {
   return request<void>('/user-gear/reorder', { method: 'PUT', body: { ids } })
 }
 
-/** 上传自定义装备图片，返回可公开访问的 /uploads/xxx URL */
-export function uploadUserGearPhoto(file: File): Promise<string> {
-  return uploadFile<string>('/user-gear/upload-photo', file)
+/** 我的实拍图库条目：上传后可被选图弹层回填到任意槽位 */
+export interface UserGearPhoto {
+  id: number
+  userId: number
+  /** 图片 URL（/uploads/xxx） */
+  url: string
+  createTime?: string
+}
+
+/** 我的实拍图库列表 */
+export function listUserGearPhotos(): Promise<UserGearPhoto[]> {
+  return request<UserGearPhoto[]>('/user-gear/photos')
+}
+
+/** 上传实拍图到图库，返回入库后的图片记录 */
+export function uploadUserGearPhoto(file: File): Promise<UserGearPhoto> {
+  return uploadFile<UserGearPhoto>('/user-gear/photos/upload', file)
+}
+
+/** 从图库删除实拍图 */
+export function deleteUserGearPhoto(id: number): Promise<void> {
+  return request<void>(`/user-gear/photos/${id}`, { method: 'DELETE' })
 }
