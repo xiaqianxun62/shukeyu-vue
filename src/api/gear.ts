@@ -36,9 +36,13 @@ export interface GearPayload {
   enabled?: number
 }
 
-/** 公开：仅展示中的装备 */
-export function listGearItems(): Promise<GearItem[]> {
-  return request<GearItem[]>('/gear-items')
+/** 公开：仅展示中的装备；keyword/category 用于「我的装备墙」图片选择器搜索 */
+export function listGearItems(keyword = '', category = ''): Promise<GearItem[]> {
+  const params: string[] = []
+  if (keyword.trim()) params.push(`keyword=${encodeURIComponent(keyword.trim())}`)
+  if (category.trim()) params.push(`category=${encodeURIComponent(category.trim())}`)
+  const query = params.length ? `?${params.join('&')}` : ''
+  return request<GearItem[]>(`/gear-items${query}`)
 }
 
 /** 管理：含隐藏条目，需 settings:manage */

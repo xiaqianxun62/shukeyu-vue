@@ -241,7 +241,7 @@ onBeforeUnmount(() => {
         <AdminSection />
         <ClubCultureSection />
         <CultureTimelineSection />
-        <GearShowcaseSection />
+        <GearShowcaseSection @login="handleCtaClick" />
         <RankingSection />
       </main>
       <FooterSection />
