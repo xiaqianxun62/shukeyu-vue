@@ -101,7 +101,7 @@ async function handleLogout(): Promise<void> {
           </template>
 
           <!-- 未登录：登录 / 注册 -->
-          <AuthForm v-else :initial-tab="props.tab" />
+          <AuthForm v-else :initial-tab="props.tab" @success="emit('back')" />
         </div>
         <p class="panel-foot">继续即表示同意《用户协议》与《隐私政策》</p>
       </section>

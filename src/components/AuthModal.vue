@@ -95,7 +95,7 @@ onBeforeUnmount(() => {
         </template>
 
         <!-- 未登录：登录 / 注册 -->
-        <AuthForm v-else :initial-tab="loginTab" />
+        <AuthForm v-else :initial-tab="loginTab" @success="emit('close')" />
       </div>
     </div>
   </Transition>
