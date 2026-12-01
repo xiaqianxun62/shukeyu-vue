@@ -162,6 +162,8 @@ const mineLoading = ref(false)
 const libraryItems = ref<GearItem[]>([])
 const libraryLoading = ref(false)
 const keyword = ref('')
+/** 装备库选图的类型筛选，'' = 全部；打开时默认选中当前槽位的类型（球拍槽 → 球拍） */
+const pickCategory = ref('')
 const selectedPhotoUrl = ref('')
 const selectedGearId = ref<number | null>(null)
 const uploading = ref(false)
@@ -169,6 +171,12 @@ const saving = ref(false)
 const galleryInput = ref<HTMLInputElement | null>(null)
 
 const libraryWithPhotos = computed(() => libraryItems.value.filter((g) => photos(g).length > 0))
+/** 筛选项：优先用装备墙已经拿到的分类统计，没拿到时退回推荐顺序 */
+const pickerCategories = computed(() => {
+  const real = categoryCounts.value.map((c) => c.category)
+  const list = real.length ? real : GEAR_CATEGORY_ORDER
+  return ['全部', ...list]
+})
 const hasSelection = computed(() =>
   pickerTab.value === 'mine' ? !!selectedPhotoUrl.value : selectedGearId.value !== null,
 )
@@ -179,6 +187,8 @@ function openPicker(cat: SlotKey): void {
   selectedPhotoUrl.value = ''
   selectedGearId.value = null
   keyword.value = ''
+  // 给「球拍」选图就默认只看球拍，省得在 745 件里翻；头图不限类型
+  pickCategory.value = cat === HEADER_SLOT ? '' : cat
   pickerTab.value = 'mine'
   void loadMinePhotos()
   void searchLibrary()
@@ -203,7 +213,7 @@ async function loadMinePhotos(): Promise<void> {
 async function searchLibrary(): Promise<void> {
   libraryLoading.value = true
   try {
-    libraryItems.value = await listGearItems(keyword.value)
+    libraryItems.value = await listGearItems(keyword.value, pickCategory.value)
     selectedGearId.value = null
   } catch (e) {
     fb.toast.error(e instanceof Error ? e.message : '装备库加载失败')
@@ -211,6 +221,13 @@ async function searchLibrary(): Promise<void> {
   } finally {
     libraryLoading.value = false
   }
+}
+
+function selectPickCategory(category: string): void {
+  const next = category === '全部' ? '' : category
+  if (pickCategory.value === next) return
+  pickCategory.value = next
+  void searchLibrary()
 }
 
 function triggerGalleryUpload(): void {
@@ -551,6 +568,18 @@ onMounted(async () => {
                 <input v-model="keyword" type="search" placeholder="搜索装备名称 / 品牌 / 型号" @keyup.enter="searchLibrary" />
                 <button type="button" class="btn-outline" @click="searchLibrary">搜索</button>
               </div>
+              <div class="pick-filters" role="tablist" aria-label="装备类型">
+                <button
+                  v-for="c in pickerCategories"
+                  :key="c"
+                  type="button"
+                  role="tab"
+                  class="pick-filter"
+                  :class="{ active: (c === '全部' ? '' : c) === pickCategory }"
+                  :aria-selected="(c === '全部' ? '' : c) === pickCategory"
+                  @click="selectPickCategory(c)"
+                >{{ c }}</button>
+              </div>
               <div class="thumb-grid">
                 <button
                   v-for="g in libraryWithPhotos"
@@ -566,7 +595,9 @@ onMounted(async () => {
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7" /></svg>
                   </span>
                 </button>
-                <div v-if="!libraryLoading && !libraryWithPhotos.length" class="sheet-hint">没有找到带图片的装备</div>
+                <div v-if="!libraryLoading && !libraryWithPhotos.length" class="sheet-hint">
+                  {{ pickCategory ? `没有找到带图片的「${pickCategory}」，换个类型试试` : '没有找到带图片的装备' }}
+                </div>
               </div>
             </template>
           </div>
@@ -776,6 +807,14 @@ onMounted(async () => {
   background: #fff; color: #1a2e2a; font-family: inherit; font-size: 13px;
 }
 .search-row input:focus { outline: none; border-color: #14665b; box-shadow: 0 0 0 3px rgba(20, 102, 91, 0.1); }
+.pick-filters { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+.pick-filter {
+  padding: 5px 12px; border: 1px solid #eceae4; border-radius: 8px;
+  background: #fff; color: #5a726d; font-family: inherit; font-size: 12px; font-weight: 600;
+  cursor: pointer; transition: all 0.2s ease-out;
+}
+.pick-filter:hover { border-color: #14665b; color: #14665b; }
+.pick-filter.active { background: #14665b; border-color: #14665b; color: #fff; }
 .thumb-grid {
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;
 }
