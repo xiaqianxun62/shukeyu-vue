@@ -12,7 +12,7 @@ const { isLoggedIn, has } = useAuth()
 const { toast, confirm } = useFeedback()
 
 const loading = ref(true)
-const list = ref<courtApi.Court[]>([])
+const list = ref<courtApi.CourtAdminItem[]>([])
 const error = ref('')
 const modalOpen = ref(false)
 const editingId = ref<number | null>(null)
@@ -38,7 +38,7 @@ function openAdd(): void {
   modalOpen.value = true
 }
 
-function openEdit(c: courtApi.Court): void {
+function openEdit(c: courtApi.CourtAdminItem): void {
   editingId.value = c.id
   form.value = {
     name: c.name,
@@ -75,7 +75,7 @@ async function handleSave(): Promise<void> {
   finally { saving.value = false }
 }
 
-async function handleToggle(c: courtApi.Court): Promise<void> {
+async function handleToggle(c: courtApi.CourtAdminItem): Promise<void> {
   if (togglingId.value !== null || deletingId.value !== null) return
   togglingId.value = c.id
   try {
@@ -86,12 +86,28 @@ async function handleToggle(c: courtApi.Court): Promise<void> {
   finally { togglingId.value = null }
 }
 
-async function handleDelete(c: courtApi.Court): Promise<void> {
-  if (deletingId.value !== null || togglingId.value !== null) return
+/** 被球局 / 赛事引用的球场不能删：删了历史记录会丢场地名与定位，只能停用 */
+function refCount(c: courtApi.CourtAdminItem): number {
+  return (c.gameCount || 0) + (c.tournamentCount || 0)
+}
+
+function refText(c: courtApi.CourtAdminItem): string {
+  const parts: string[] = []
+  if (c.gameCount) parts.push(`${c.gameCount} 个球局`)
+  if (c.tournamentCount) parts.push(`${c.tournamentCount} 个赛事`)
+  return parts.length ? parts.join(' / ') : '未被引用'
+}
+
+async function handleDelete(c: courtApi.CourtAdminItem): Promise<void> {
+  if (togglingId.value !== null || deletingId.value !== null) return
+  if (refCount(c) > 0) {
+    toast.error(`「${c.name}」已被 ${refText(c)}使用，删除会让这些记录的场地名与定位失效，请改为「停用」`)
+    return
+  }
   const ok = await confirm({
     title: '删除球场',
     message: `确定要删除球场「${c.name}」吗？`,
-    detail: ['已发布的球局不受影响', '此操作不可恢复'],
+    detail: ['该球场未被球局或赛事引用', '此操作不可恢复'],
     confirmText: '删除',
     danger: true,
   })
@@ -162,6 +178,7 @@ onMounted(load)
             <th>球场名称</th>
             <th>地址</th>
             <th>经纬度</th>
+            <th>引用</th>
             <th>状态</th>
             <th></th>
           </tr>
@@ -175,6 +192,7 @@ onMounted(load)
               <span v-if="c.lat != null && c.lng != null">{{ c.lat.toFixed(5) }}, {{ c.lng.toFixed(5) }}</span>
               <span v-else>—</span>
             </td>
+            <td class="sub" data-label="引用">{{ refText(c) }}</td>
             <td data-label="状态">
               <span :class="['tag', c.enabled ? 'ok' : 'off']">{{ c.enabled ? '启用' : '停用' }}</span>
             </td>
@@ -191,7 +209,8 @@ onMounted(load)
               </button>
               <button
                 class="btn danger"
-                :disabled="togglingId === c.id || deletingId === c.id"
+                :disabled="togglingId === c.id || deletingId === c.id || refCount(c) > 0"
+                :title="refCount(c) > 0 ? '已被业务数据引用，请改为停用' : '删除场地'"
                 @click="handleDelete(c)"
               >
                 <LoadingSpinner v-if="deletingId === c.id" :size="12" light label="" />
@@ -279,6 +298,7 @@ onMounted(load)
 .btn:not(.primary):not(.danger):not(.warn):hover:not(:disabled) { background: #d3dad7; }
 .btn:active:not(:disabled) { transform: scale(.97); }
 .btn:disabled { opacity: .6; cursor: not-allowed; }
+.btn.danger:disabled { background: #d9d6cf; color: #8a9a96; }
 
 .denied { text-align: center; padding: 60px 20px; color: #1a2e2a; }
 .denied h2 { margin: 0 0 12px; }
