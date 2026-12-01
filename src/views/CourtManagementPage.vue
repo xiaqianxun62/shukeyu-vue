@@ -20,8 +20,24 @@ const saving = ref(false)
 const togglingId = ref<number | null>(null)
 const deletingId = ref<number | null>(null)
 
-type Form = { name: string; address: string; lat: string; lng: string; sort: number; enabled: number }
-const form = ref<Form>({ name: '', address: '', lat: '', lng: '', sort: 0, enabled: 1 })
+type Form = {
+  name: string
+  address: string
+  lat: string
+  lng: string
+  sort: number
+  enabled: number
+  openTime: string
+  closeTime: string
+  slotMinutes: number
+  bookingEnabled: number
+  bookingDaysAhead: number
+}
+const EMPTY_FORM: Form = {
+  name: '', address: '', lat: '', lng: '', sort: 0, enabled: 1,
+  openTime: '08:00', closeTime: '22:00', slotMinutes: 60, bookingEnabled: 1, bookingDaysAhead: 7,
+}
+const form = ref<Form>({ ...EMPTY_FORM })
 
 const canAccess = computed(() => isLoggedIn.value && has('court:manage'))
 
@@ -34,7 +50,7 @@ async function load(): Promise<void> {
 
 function openAdd(): void {
   editingId.value = null
-  form.value = { name: '', address: '', lat: '', lng: '', sort: (list.value.length || 0) * 10 + 10, enabled: 1 }
+  form.value = { ...EMPTY_FORM, sort: (list.value.length || 0) * 10 + 10 }
   modalOpen.value = true
 }
 
@@ -47,6 +63,11 @@ function openEdit(c: courtApi.CourtAdminItem): void {
     lng: c.lng == null ? '' : String(c.lng),
     sort: c.sort,
     enabled: c.enabled,
+    openTime: c.openTime || '08:00',
+    closeTime: c.closeTime || '22:00',
+    slotMinutes: c.slotMinutes || 60,
+    bookingEnabled: c.bookingEnabled == null ? 1 : c.bookingEnabled,
+    bookingDaysAhead: c.bookingDaysAhead == null ? 7 : c.bookingDaysAhead,
   }
   modalOpen.value = true
 }
@@ -65,6 +86,11 @@ async function handleSave(): Promise<void> {
       lng: form.value.lng ? Number(form.value.lng) : null,
       sort: Number(form.value.sort) || 0,
       enabled: Number(form.value.enabled),
+      openTime: form.value.openTime,
+      closeTime: form.value.closeTime,
+      slotMinutes: Number(form.value.slotMinutes) || 60,
+      bookingEnabled: Number(form.value.bookingEnabled),
+      bookingDaysAhead: Number(form.value.bookingDaysAhead) || 0,
     }
     if (editingId.value) await courtApi.updateCourt(editingId.value, payload)
     else await courtApi.createCourt(payload)
@@ -179,6 +205,7 @@ onMounted(load)
             <th>地址</th>
             <th>经纬度</th>
             <th>引用</th>
+            <th>预定配置</th>
             <th>状态</th>
             <th></th>
           </tr>
@@ -193,6 +220,13 @@ onMounted(load)
               <span v-else>—</span>
             </td>
             <td class="sub" data-label="引用">{{ refText(c) }}</td>
+            <td class="sub" data-label="预定">
+              <template v-if="c.bookingEnabled">
+                {{ c.openTime }}–{{ c.closeTime }} · {{ c.slotMinutes }} 分钟 · 提前 {{ c.bookingDaysAhead }} 天
+                <span class="booked-count">{{ c.bookingCount }} 个待约</span>
+              </template>
+              <span v-else>未开放预定</span>
+            </td>
             <td data-label="状态">
               <span :class="['tag', c.enabled ? 'ok' : 'off']">{{ c.enabled ? '启用' : '停用' }}</span>
             </td>
@@ -217,6 +251,9 @@ onMounted(load)
                 删除
               </button>
             </td>
+          </tr>
+          <tr v-if="list.length === 0">
+            <td colspan="8" class="empty">还没有球场场地，点右上角 + 新增</td>
           </tr>
         </tbody>
       </table>
@@ -263,6 +300,35 @@ onMounted(load)
                   </select>
                 </label>
               </div>
+
+              <div class="section-label">预定设置</div>
+              <div class="row">
+                <label class="field half">
+                  <span>开放开始</span>
+                  <input type="time" v-model="form.openTime" />
+                </label>
+                <label class="field half">
+                  <span>开放结束</span>
+                  <input type="time" v-model="form.closeTime" />
+                </label>
+              </div>
+              <div class="row">
+                <label class="field half">
+                  <span>每场时长（分钟）</span>
+                  <input type="number" min="15" max="240" step="15" v-model.number="form.slotMinutes" />
+                </label>
+                <label class="field half">
+                  <span>可提前（天）</span>
+                  <input type="number" min="0" max="30" v-model.number="form.bookingDaysAhead" />
+                </label>
+              </div>
+              <label class="field">
+                <span>开放线上预定</span>
+                <select v-model.number="form.bookingEnabled">
+                  <option :value="1">开放（社员可自助预定）</option>
+                  <option :value="0">不开放（仅作为球局场地）</option>
+                </select>
+              </label>
             </div>
             <div class="modal-foot">
               <button class="btn" @click="closeModal">取消</button>
@@ -317,6 +383,11 @@ onMounted(load)
 .tag.ok { background: #e0f1ec; color: #14665b; }
 .tag.off { background: #f0efea; color: #5a726d; }
 .tag-disabled { margin-left: 6px; font-size: 10px; background: #b33a2e; color: #fff; padding: 1px 6px; border-radius: 4px; font-weight: 500; }
+.booked-count { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 4px; background: #e0f1ec; color: #14665b; }
+.section-label { font-size: 12px; font-weight: 700; color: #1a2e2a; border-top: 1px solid #f0efea; padding-top: 14px; }
+.loading, .error, .empty { padding: 40px; text-align: center; color: #5a726d; }
+.error { color: #b33a2e; }
+
 .mask { position: fixed; inset: 0; background: rgba(26,46,42,.45); backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px); display: flex; align-items: center; justify-content: center; z-index: 999; }
 .modal-mask-enter-active, .modal-mask-leave-active { transition: opacity .22s ease; }
 .modal-mask-enter-from, .modal-mask-leave-to { opacity: 0; }

@@ -1,7 +1,13 @@
 <!-- 球友装备墙 · 公共便当盒 + 我的装备卡：头图与四件装备并列，空槽加号引导，选图回填 -->
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { listGearItems, GEAR_CATEGORY_ORDER, type GearItem } from '../api/gear'
+import {
+  listGearItems,
+  listGearItemsPage,
+  GEAR_CATEGORY_ORDER,
+  type GearCategoryCount,
+  type GearItem,
+} from '../api/gear'
 import {
   listUserGear,
   createUserGear,
@@ -24,16 +30,23 @@ const { isLoggedIn } = useAuth()
 const fb = useFeedback()
 
 /* ================= 公共装备墙 ================= */
+/** 一页 12 件：4 列 × 3 行，翻页后一屏就能看完 */
+const PAGE_SIZE = 12
+
 const items = ref<GearItem[]>([])
 const loading = ref(true)
+const pageLoading = ref(false)
 const failed = ref(false)
+const page = ref(1)
+const pages = ref(0)
+const total = ref(0)
+const categoryCounts = ref<GearCategoryCount[]>([])
 
 const CATEGORY_ORDER = GEAR_CATEGORY_ORDER
 const activeCategory = ref('全部')
+/** 分类标签由后端统计下发：分页后前端只看得到当前页，推导不出总共有哪些分类 */
 const categories = computed(() => {
-  const set = new Set<string>()
-  items.value.forEach((i) => i.category && set.add(i.category))
-  const list = [...set].sort((a, b) => {
+  const list = categoryCounts.value.map((c) => c.category).sort((a, b) => {
     const ia = CATEGORY_ORDER.indexOf(a)
     const ib = CATEGORY_ORDER.indexOf(b)
     return (ia < 0 ? 999 : ia) - (ib < 0 ? 999 : ib)
@@ -41,14 +54,8 @@ const categories = computed(() => {
   return ['全部', ...list]
 })
 
-const shown = computed(() =>
-  activeCategory.value === '全部'
-    ? items.value
-    : items.value.filter((i) => i.category === activeCategory.value),
-)
-
 const tiles = computed(() => {
-  const list = shown.value
+  const list = items.value
   const filtered = activeCategory.value !== '全部'
   let anchorUsed = false
   return list.map((item, idx) => {
@@ -68,6 +75,48 @@ const tiles = computed(() => {
 
 function photos(item: { photos?: string | null }): string[] {
   return (item.photos || '').split('\n').map((s) => s.trim()).filter(Boolean)
+}
+
+/** 拉当前页；分类筛选与翻页都走这个入口，一次请求带回条目 + 总数 + 分类标签 */
+async function loadPage(): Promise<void> {
+  pageLoading.value = true
+  try {
+    const res = await listGearItemsPage({
+      page: page.value,
+      pageSize: PAGE_SIZE,
+      category: activeCategory.value === '全部' ? '' : activeCategory.value,
+    })
+    items.value = res.items
+    total.value = res.total
+    pages.value = res.pages
+    page.value = res.page
+    categoryCounts.value = res.categories ?? []
+    failed.value = false
+  } catch {
+    failed.value = true
+    items.value = []
+    pages.value = 0
+    total.value = 0
+  } finally {
+    loading.value = false
+    pageLoading.value = false
+  }
+}
+
+/** 切分类回到第 1 页，否则会停在旧页码上看到空列表 */
+function selectCategory(category: string): void {
+  if (activeCategory.value === category) return
+  activeCategory.value = category
+  page.value = 1
+  void loadPage()
+}
+
+function goPage(target: number): void {
+  if (target < 1 || target > pages.value || target === page.value) return
+  page.value = target
+  void loadPage()
+  // 翻页后回到区块顶部：先看卡片，再决定要不要继续翻
+  document.getElementById('gear-showcase')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
 /* ================= 我的装备卡 ================= */
@@ -276,13 +325,7 @@ async function clearSlot(cat: SlotKey): Promise<void> {
 
 onMounted(async () => {
   void loadMy()
-  try {
-    items.value = await listGearItems()
-  } catch {
-    failed.value = true
-  } finally {
-    loading.value = false
-  }
+  await loadPage()
 })
 </script>
 
@@ -389,7 +432,7 @@ onMounted(async () => {
           class="filter"
           :class="{ active: activeCategory === c }"
           :aria-selected="activeCategory === c"
-          @click="activeCategory = c"
+          @click="selectCategory(c)"
         >{{ c }}</button>
       </div>
 
@@ -399,7 +442,12 @@ onMounted(async () => {
         </div>
       </div>
 
-      <div v-else-if="!failed && items.length" class="bento-grid">
+      <div
+        v-else-if="!failed && items.length"
+        class="bento-grid"
+        :class="{ 'is-page-loading': pageLoading }"
+        :aria-busy="pageLoading"
+      >
         <article
           v-for="t in tiles"
           :key="t.item.id"
@@ -434,10 +482,29 @@ onMounted(async () => {
               target="_blank"
               rel="noopener noreferrer"
               class="card-action"
-            >了解更多 <span aria-hidden="true">↗</span></a>
+            >了解更多 <span aria-hidden="true">↗</span>            </a>
           </div>
         </article>
       </div>
+
+      <p v-else-if="!failed" class="wall-empty">这个分类还没有装备</p>
+
+      <!-- 分页：一页 12 件，页码与总数都由后端分页结果给出 -->
+      <nav v-if="pages > 1" class="pager" aria-label="装备分页">
+        <button
+          type="button"
+          class="pager-btn"
+          :disabled="page <= 1 || pageLoading"
+          @click="goPage(page - 1)"
+        >上一页</button>
+        <span class="pager-info">第 {{ page }} / {{ pages }} 页 · 共 {{ total }} 件</span>
+        <button
+          type="button"
+          class="pager-btn"
+          :disabled="page >= pages || pageLoading"
+          @click="goPage(page + 1)"
+        >下一页</button>
+      </nav>
     </div>
 
     <!-- 选图弹层：两列缩略图，选中带对勾，确认回填对应格子 -->
@@ -854,6 +921,27 @@ onMounted(async () => {
 .sk-lg { width: 60%; height: 20px; }
 .sk-sm { width: 40%; }
 @keyframes shimmer { to { background-position: -200% 0; } }
+
+/* ===== 分页 ===== */
+.pager {
+  display: flex; align-items: center; justify-content: center; gap: 14px;
+  margin-top: 24px;
+}
+.pager-btn {
+  padding: 9px 18px; border: 1px solid #dfe6e3; border-radius: 10px;
+  background: #fff; color: #14665b; font-family: inherit; font-size: 13px; font-weight: 600;
+  cursor: pointer; transition: all 0.2s ease-out;
+}
+.pager-btn:hover:not(:disabled) { border-color: #14665b; background: #eef6f3; }
+.pager-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.pager-btn:focus-visible { outline: 2px solid #14665b; outline-offset: 2px; }
+.pager-info { font-size: 13px; color: #5a726d; }
+.wall-empty {
+  margin: 24px 0 0; padding: 32px 12px; text-align: center;
+  color: #9aa8a4; font-size: 13px; background: #fafbfa;
+  border: 1px dashed #dfe9e5; border-radius: 14px;
+}
+.bento-grid.is-page-loading { opacity: 0.55; transition: opacity 0.2s ease-out; }
 
 @media (max-width: 640px) {
   .pick-mask { align-items: flex-end; padding: 0; }

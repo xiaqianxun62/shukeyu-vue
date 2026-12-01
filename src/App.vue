@@ -5,6 +5,7 @@ import HeroSection from './components/HeroSection.vue'
 import DashboardSection from './components/DashboardSection.vue'
 import AdminSection from './components/AdminSection.vue'
 import RankingSection from './components/RankingSection.vue'
+import GearShowcaseSection from './components/GearShowcaseSection.vue'
 import CtaToast from './components/CtaToast.vue'
 import HomeNoticeModal from './components/HomeNoticeModal.vue'
 import FooterSection from './components/FooterSection.vue'
@@ -15,6 +16,8 @@ import FooterSettingsPage from './views/FooterSettingsPage.vue'
 import NoticeSettingsPage from './views/NoticeSettingsPage.vue'
 import AdminUsersPage from './views/AdminUsersPage.vue'
 import CourtManagementPage from './views/CourtManagementPage.vue'
+import CourtBookingPage from './views/CourtBookingPage.vue'
+import FeeManagementPage from './views/FeeManagementPage.vue'
 import QuestionManagementPage from './views/QuestionManagementPage.vue'
 import VisitLogPage from './views/VisitLogPage.vue'
 import TournamentManagementPage from './views/TournamentManagementPage.vue'
@@ -23,7 +26,6 @@ import ClubCulturePage from './views/ClubCulturePage.vue'
 import CultureTimelinePage from './views/CultureTimelinePage.vue'
 import DashboardSettingsPage from './views/DashboardSettingsPage.vue'
 import GearManagementPage from './views/GearManagementPage.vue'
-import GearShowcaseSection from './components/GearShowcaseSection.vue'
 import GameDetailPage from './views/GameDetailPage.vue'
 import AiChatPage from './views/AiChatPage.vue'
 import ClubCultureSection from './components/ClubCultureSection.vue'
@@ -35,7 +37,7 @@ import { isMobileDevice, mobileSiteUrl } from './utils/device'
  * 极简 hash 路由：官网用 #hero 等锚点做滚动，登录页用 #/login、#/register 区分。
  * 不引入 vue-router，保持零依赖。
  */
-type Route = 'home' | 'login' | 'register' | 'profile' | 'settings' | 'footer' | 'notice' | 'admin' | 'courts' | 'questions' | 'visitlogs' | 'tournaments' | 'games' | 'culture' | 'culture-timeline' | 'dashboard-settings' | 'gear' | 'game' | 'ai'
+type Route = 'home' | 'login' | 'register' | 'profile' | 'settings' | 'footer' | 'notice' | 'admin' | 'courts' | 'booking' | 'fees' | 'questions' | 'visitlogs' | 'tournaments' | 'games' | 'culture' | 'culture-timeline' | 'dashboard-settings' | 'gear' | 'game' | 'ai'
 
 const showCtaToast = ref(false)
 const gameId = ref<number | null>(null)
@@ -80,7 +82,7 @@ function currentRoute(): Route {
     return 'game'
   }
   gameId.value = null
-  if (hash === 'login' || hash === 'register' || hash === 'profile' || hash === 'settings' || hash === 'footer' || hash === 'notice' || hash === 'admin' || hash === 'courts' || hash === 'questions' || hash === 'visitlogs' || hash === 'tournaments' || hash === 'games' || hash === 'culture' || hash === 'culture-timeline' || hash === 'dashboard-settings' || hash === 'gear' || hash === 'ai') return hash as Route
+  if (hash === 'login' || hash === 'register' || hash === 'profile' || hash === 'settings' || hash === 'footer' || hash === 'notice' || hash === 'admin' || hash === 'courts' || hash === 'booking' || hash === 'fees' || hash === 'questions' || hash === 'visitlogs' || hash === 'tournaments' || hash === 'games' || hash === 'culture' || hash === 'culture-timeline' || hash === 'dashboard-settings' || hash === 'gear' || hash === 'ai') return hash as Route
   return 'home'
 }
 
@@ -121,6 +123,16 @@ function handleAdminClick(): void {
 /** 用户菜单「球场管理」（仅管理员） */
 function handleCourtsClick(): void {
   window.location.hash = '#/courts'
+}
+
+/** 用户菜单「球场预定」（登录即用） */
+function handleBookingClick(): void {
+  window.location.hash = '#/booking'
+}
+
+/** 用户菜单「会费与账单」（登录即用；管理入口按 fee:manage 显隐） */
+function handleFeesClick(): void {
+  window.location.hash = '#/fees'
 }
 
 /** 用户菜单「身份校验问题管理」（仅管理员） */
@@ -211,6 +223,8 @@ onBeforeUnmount(() => {
     <NoticeSettingsPage v-else-if="route === 'notice'" @back="handleBack" />
     <AdminUsersPage v-else-if="route === 'admin'" @back="handleBack" />
     <CourtManagementPage v-else-if="route === 'courts'" @back="handleBack" />
+    <CourtBookingPage v-else-if="route === 'booking'" @back="handleBack" />
+    <FeeManagementPage v-else-if="route === 'fees'" @back="handleBack" />
     <QuestionManagementPage v-else-if="route === 'questions'" @back="handleBack" />
     <VisitLogPage v-else-if="route === 'visitlogs'" @back="handleBack" />
     <TournamentManagementPage v-else-if="route === 'tournaments'" @back="handleBack" />
@@ -240,7 +254,7 @@ onBeforeUnmount(() => {
           ×
         </button>
       </div>
-      <NavHeader @cta-click="handleCtaClick" @profile-click="handleProfileClick" @settings-click="handleSettingsClick" @footer-click="handleFooterClick" @notice-click="handleNoticeClick" @admin-click="handleAdminClick" @courts-click="handleCourtsClick" @questions-click="handleQuestionsClick" @visit-logs-click="handleVisitLogsClick" @tournaments-click="handleTournamentsClick" @games-click="handleGamesClick" @culture-click="handleCultureClick" @culture-timeline-click="handleCultureTimelineClick" @dashboard-settings-click="handleDashboardSettingsClick" @gear-click="handleGearClick" @ai-click="handleAiClick" />
+      <NavHeader @cta-click="handleCtaClick" @profile-click="handleProfileClick" @settings-click="handleSettingsClick" @footer-click="handleFooterClick" @notice-click="handleNoticeClick" @admin-click="handleAdminClick" @courts-click="handleCourtsClick" @booking-click="handleBookingClick" @fees-click="handleFeesClick" @questions-click="handleQuestionsClick" @visit-logs-click="handleVisitLogsClick" @tournaments-click="handleTournamentsClick" @games-click="handleGamesClick" @culture-click="handleCultureClick" @culture-timeline-click="handleCultureTimelineClick" @dashboard-settings-click="handleDashboardSettingsClick" @gear-click="handleGearClick" @ai-click="handleAiClick" />
       <main>
         <HeroSection @cta="handleCtaClick" />
         <!-- 首页定位为数据与管理：首屏保留，下方为数据看板 + 管理入口 + 积分榜 -->
@@ -248,6 +262,7 @@ onBeforeUnmount(() => {
         <AdminSection />
         <ClubCultureSection />
         <CultureTimelineSection />
+        <!-- 球友装备墙：分页展示，一页 12 件 -->
         <GearShowcaseSection @login="handleCtaClick" />
         <RankingSection />
       </main>

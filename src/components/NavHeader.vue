@@ -35,6 +35,10 @@ const emit = defineEmits<{
   gearClick: []
   /** 用户菜单「智能问答」 */
   aiClick: []
+  /** 用户菜单「球场预定」（登录即用） */
+  bookingClick: []
+  /** 用户菜单「会费与账单」（登录即用，管理页签按 fee:manage 显隐） */
+  feesClick: []
 }>()
 
 const { isLoggedIn, has, user, logout } = useAuth()
@@ -177,6 +181,16 @@ function openAi(): void {
   emit('aiClick')
 }
 
+function openBooking(): void {
+  closeAll()
+  emit('bookingClick')
+}
+
+function openFees(): void {
+  closeAll()
+  emit('feesClick')
+}
+
 /** 点击浮层外部 / 按 ESC 关闭。浮层已 Teleport 到 body，需逐一放行内部点击 */
 function onDocumentClick(e: MouseEvent): void {
   const t = e.target as Node
@@ -307,6 +321,14 @@ onBeforeUnmount(() => {
           <button type="button" class="dropdown-item" @click="openProfile">
             <SvgIcon type="person" :size="15" />
             编辑个人信息
+          </button>
+          <button type="button" class="dropdown-item" @click="openBooking">
+            <SvgIcon type="court" :size="15" />
+            球场预定
+          </button>
+          <button type="button" class="dropdown-item" @click="openFees">
+            <SvgIcon type="card" :size="15" />
+            会费与账单
           </button>
           <button type="button" class="dropdown-item" @click="openAi">
             <SvgIcon type="bot" :size="15" />
@@ -445,6 +467,14 @@ onBeforeUnmount(() => {
           <button type="button" class="drawer-profile" @click="openProfile">
             <SvgIcon type="person" :size="16" />
             编辑个人信息
+          </button>
+          <button type="button" class="drawer-profile" @click="openBooking">
+            <SvgIcon type="court" :size="16" />
+            球场预定
+          </button>
+          <button type="button" class="drawer-profile" @click="openFees">
+            <SvgIcon type="card" :size="16" />
+            会费与账单
           </button>
           <button type="button" class="drawer-profile" @click="openAi">
             <SvgIcon type="bot" :size="16" />

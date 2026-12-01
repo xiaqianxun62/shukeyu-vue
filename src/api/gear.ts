@@ -7,6 +7,12 @@ export interface GearItem {
   name: string
   brand?: string | null
   model?: string | null
+  /** 商品代码 / 官方货号 */
+  skuCode?: string | null
+  /** 系列，如「天斧系列」 */
+  series?: string | null
+  /** 产地，如「日本制造」 */
+  originPlace?: string | null
   description?: string | null
   price?: string | null
   link?: string | null
@@ -34,6 +40,43 @@ export interface GearPayload {
   sort?: number
   tileSize?: string
   enabled?: number
+}
+
+/** 分类 + 该分类在架数量（装备墙分类标签用，由后端一次给全） */
+export interface GearCategoryCount {
+  category: string
+  count: number
+}
+
+/** 装备墙分页结果 */
+export interface GearPage {
+  items: GearItem[]
+  categories: GearCategoryCount[]
+  total: number
+  page: number
+  pageSize: number
+  pages: number
+  hasMore: boolean
+}
+
+/**
+ * 公开：装备墙分页列表，默认每页 12 件（4 列 × 3 行）。
+ *
+ * 745 件一次全下既拖首屏也没法画页码，所以列表按页取；
+ * 分类标签跟着同一份响应下发，切标签时带 category 重新请求即可。
+ */
+export function listGearItemsPage(params: {
+  page?: number
+  pageSize?: number
+  keyword?: string
+  category?: string
+} = {}): Promise<GearPage> {
+  const query: string[] = []
+  query.push(`page=${params.page && params.page > 0 ? params.page : 1}`)
+  query.push(`pageSize=${params.pageSize && params.pageSize > 0 ? params.pageSize : 12}`)
+  if (params.keyword?.trim()) query.push(`keyword=${encodeURIComponent(params.keyword.trim())}`)
+  if (params.category?.trim()) query.push(`category=${encodeURIComponent(params.category.trim())}`)
+  return request<GearPage>(`/gear-items/page?${query.join('&')}`)
 }
 
 /** 公开：仅展示中的装备；keyword/category 用于「我的装备墙」图片选择器搜索 */
