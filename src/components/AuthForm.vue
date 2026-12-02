@@ -135,7 +135,7 @@ watch(() => props.initialTab, (val) => {
 <template>
   <div class="auth-form">
     <h2 class="af-title">登陆</h2>
-    <p class="af-desc">注册账号后即可报名球局、查看积分</p>
+    <!-- <p class="af-desc">注册账号后即可报名球局、查看积分</p> -->
 
     <div class="af-tabs" role="tablist">
       <button

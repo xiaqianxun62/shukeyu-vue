@@ -3,9 +3,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import {
   listGearItems,
-  listGearItemsPage,
   GEAR_CATEGORY_ORDER,
-  type GearCategoryCount,
   type GearItem,
 } from '../api/gear'
 import {
@@ -29,94 +27,8 @@ const emit = defineEmits<{ login: [] }>()
 const { isLoggedIn } = useAuth()
 const fb = useFeedback()
 
-/* ================= 公共装备墙 ================= */
-/** 一页 12 件：4 列 × 3 行，翻页后一屏就能看完 */
-const PAGE_SIZE = 12
-
-const items = ref<GearItem[]>([])
-const loading = ref(true)
-const pageLoading = ref(false)
-const failed = ref(false)
-const page = ref(1)
-const pages = ref(0)
-const total = ref(0)
-const categoryCounts = ref<GearCategoryCount[]>([])
-
-const CATEGORY_ORDER = GEAR_CATEGORY_ORDER
-const activeCategory = ref('全部')
-/** 分类标签由后端统计下发：分页后前端只看得到当前页，推导不出总共有哪些分类 */
-const categories = computed(() => {
-  const list = categoryCounts.value.map((c) => c.category).sort((a, b) => {
-    const ia = CATEGORY_ORDER.indexOf(a)
-    const ib = CATEGORY_ORDER.indexOf(b)
-    return (ia < 0 ? 999 : ia) - (ib < 0 ? 999 : ib)
-  })
-  return ['全部', ...list]
-})
-
-const tiles = computed(() => {
-  const list = items.value
-  const filtered = activeCategory.value !== '全部'
-  let anchorUsed = false
-  return list.map((item, idx) => {
-    let size = item.tileSize || '1x1'
-    let anchor = false
-    if (size === '2x2') {
-      if (!filtered && !anchorUsed && list.length >= 4 && idx < list.length - 1) {
-        anchor = true
-        anchorUsed = true
-      } else {
-        size = '2x1'
-      }
-    }
-    return { item, size, anchor }
-  })
-})
-
 function photos(item: { photos?: string | null }): string[] {
   return (item.photos || '').split('\n').map((s) => s.trim()).filter(Boolean)
-}
-
-/** 拉当前页；分类筛选与翻页都走这个入口，一次请求带回条目 + 总数 + 分类标签 */
-async function loadPage(): Promise<void> {
-  pageLoading.value = true
-  try {
-    const res = await listGearItemsPage({
-      page: page.value,
-      pageSize: PAGE_SIZE,
-      category: activeCategory.value === '全部' ? '' : activeCategory.value,
-    })
-    items.value = res.items
-    total.value = res.total
-    pages.value = res.pages
-    page.value = res.page
-    categoryCounts.value = res.categories ?? []
-    failed.value = false
-  } catch {
-    failed.value = true
-    items.value = []
-    pages.value = 0
-    total.value = 0
-  } finally {
-    loading.value = false
-    pageLoading.value = false
-  }
-}
-
-/** 切分类回到第 1 页，否则会停在旧页码上看到空列表 */
-function selectCategory(category: string): void {
-  if (activeCategory.value === category) return
-  activeCategory.value = category
-  page.value = 1
-  void loadPage()
-}
-
-function goPage(target: number): void {
-  if (target < 1 || target > pages.value || target === page.value) return
-  page.value = target
-  void loadPage()
-  // 翻页后回到区块顶部：先看卡片，再决定要不要继续翻
-  document.getElementById('gear-showcase')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
 /* ================= 我的装备卡 ================= */
@@ -164,19 +76,30 @@ const libraryLoading = ref(false)
 const keyword = ref('')
 /** 装备库选图的类型筛选，'' = 全部；打开时默认选中当前槽位的类型（球拍槽 → 球拍） */
 const pickCategory = ref('')
+const pickBrand = ref('')
 const selectedPhotoUrl = ref('')
 const selectedGearId = ref<number | null>(null)
+const libraryDetail = ref<GearItem | null>(null)
+const libraryDetailPhotoIndex = ref(0)
+const libraryDetailPhotos = computed<string[]>(() =>
+  libraryDetail.value ? photos(libraryDetail.value) : [],
+)
 const uploading = ref(false)
 const saving = ref(false)
 const galleryInput = ref<HTMLInputElement | null>(null)
 
-const libraryWithPhotos = computed(() => libraryItems.value.filter((g) => photos(g).length > 0))
-/** 筛选项：优先用装备墙已经拿到的分类统计，没拿到时退回推荐顺序 */
-const pickerCategories = computed(() => {
-  const real = categoryCounts.value.map((c) => c.category)
-  const list = real.length ? real : GEAR_CATEGORY_ORDER
-  return ['全部', ...list]
-})
+const libraryBrands = computed(() =>
+  [...new Set(libraryItems.value.map((g) => (g.brand || '').trim()).filter(Boolean))]
+    .sort((a, b) => a.localeCompare(b, 'zh-CN')),
+)
+const libraryWithPhotos = computed(() =>
+  libraryItems.value.filter((g) =>
+    photos(g).length > 0 &&
+    (!pickBrand.value || (g.brand || '').trim() === pickBrand.value),
+  ),
+)
+/** 选图弹层的分类筛选项 */
+const pickerCategories = computed(() => ['全部', ...GEAR_CATEGORY_ORDER])
 const hasSelection = computed(() =>
   pickerTab.value === 'mine' ? !!selectedPhotoUrl.value : selectedGearId.value !== null,
 )
@@ -187,15 +110,35 @@ function openPicker(cat: SlotKey): void {
   selectedPhotoUrl.value = ''
   selectedGearId.value = null
   keyword.value = ''
+  pickBrand.value = ''
   // 给「球拍」选图就默认只看球拍，省得在 745 件里翻；头图不限类型
   pickCategory.value = cat === HEADER_SLOT ? '' : cat
-  pickerTab.value = 'mine'
+  pickerTab.value = 'library'
   void loadMinePhotos()
   void searchLibrary()
 }
 
 function closePicker(): void {
   pickerOpen.value = false
+  libraryDetail.value = null
+}
+
+function openLibraryDetail(item: GearItem): void {
+  libraryDetail.value = item
+  libraryDetailPhotoIndex.value = 0
+}
+
+function closeLibraryDetail(): void {
+  libraryDetail.value = null
+}
+
+function openLibraryLink(item: GearItem): void {
+  const url = (item.link || '').trim()
+  if (!/^https?:\/\//i.test(url)) {
+    fb.toast.error('该装备没有有效的参考链接')
+    return
+  }
+  window.open(url, '_blank', 'noopener,noreferrer')
 }
 
 async function loadMinePhotos(): Promise<void> {
@@ -227,6 +170,7 @@ function selectPickCategory(category: string): void {
   const next = category === '全部' ? '' : category
   if (pickCategory.value === next) return
   pickCategory.value = next
+  pickBrand.value = ''
   void searchLibrary()
 }
 
@@ -340,9 +284,8 @@ async function clearSlot(cat: SlotKey): Promise<void> {
   }
 }
 
-onMounted(async () => {
+onMounted(() => {
   void loadMy()
-  await loadPage()
 })
 </script>
 
@@ -353,7 +296,7 @@ onMounted(async () => {
         <div>
           <p class="eyebrow">BADMINTON GEAR</p>
           <h2 class="display">球友装备墙</h2>
-          <p class="desc">球拍、球鞋、球线、手胶、球包——大家的选择都在这里</p>
+          <!-- <p class="desc">球拍、球鞋、球线、手胶、球包——大家的选择都在这里</p> -->
         </div>
         <div class="head-mark" aria-hidden="true">
           <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
@@ -368,20 +311,20 @@ onMounted(async () => {
           <div>
             <p class="eyebrow">MY GEAR</p>
             <h3 class="mine-title">我的装备卡</h3>
-            <p class="desc">头图与四件装备并列，空槽用图标加号引导点击</p>
+            <!-- <p class="desc">头图与四件装备并列，空槽用图标加号引导点击</p> -->
           </div>
           <span class="mine-count">已上图 {{ filledCount }}/{{ ALL_SLOTS.length }}</span>
         </div>
 
         <div v-if="!isLoggedIn" class="mine-login">
-          <p>登录后即可维护你的头图和装备卡片</p>
+          <p>登录后即可选择你的装备卡片</p>
           <button type="button" class="btn-primary" @click="emit('login')">登录 / 注册</button>
         </div>
 
         <div v-else-if="myLoading" class="mine-loading">装备卡加载中…</div>
 
         <article v-else class="gear-card">
-          <button
+          <!-- <button
             type="button"
             class="card-cover"
             :class="{ filled: !!photoOf(slotItem('头图')) }"
@@ -394,7 +337,7 @@ onMounted(async () => {
             </span>
             <span v-if="photoOf(slotItem('头图'))" class="cover-title">个人个性化</span>
             <span v-if="photoOf(slotItem('头图'))" class="cover-edit">更换头图</span>
-          </button>
+          </button> -->
 
           <div class="gear-body">
             <div class="slots-head">
@@ -439,89 +382,6 @@ onMounted(async () => {
         </article>
       </div>
 
-      <!-- 分类筛选（公共装备库） -->
-      <div v-if="!loading && categories.length > 1" class="filters" role="tablist" aria-label="装备分类">
-        <button
-          v-for="c in categories"
-          :key="c"
-          type="button"
-          role="tab"
-          class="filter"
-          :class="{ active: activeCategory === c }"
-          :aria-selected="activeCategory === c"
-          @click="selectCategory(c)"
-        >{{ c }}</button>
-      </div>
-
-      <div v-if="loading" class="bento-grid" aria-label="装备加载中">
-        <div v-for="n in 6" :key="n" class="bento-card skeleton" :class="n === 1 ? 'span-2x2' : ''">
-          <div class="sk-line sk-lg"></div><div class="sk-line sk-sm"></div>
-        </div>
-      </div>
-
-      <div
-        v-else-if="!failed && items.length"
-        class="bento-grid"
-        :class="{ 'is-page-loading': pageLoading }"
-        :aria-busy="pageLoading"
-      >
-        <article
-          v-for="t in tiles"
-          :key="t.item.id"
-          class="bento-card"
-          :class="[
-            t.size === '2x2' ? 'span-2x2' : (t.size === '2x1' ? 'span-2x1' : ''),
-            t.anchor ? 'anchor' : '',
-          ]"
-        >
-          <div class="card-media">
-            <SmartImage v-if="photos(t.item).length" :src="photos(t.item)[0]" :alt="t.item.name" />
-            <div v-else class="media-empty">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="4" y="3" width="16" height="18" rx="2" /><path d="M8 8h8M8 12h8M8 16h5" />
-              </svg>
-              <span>暂无图片</span>
-            </div>
-          </div>
-          <div class="card-body">
-            <div class="card-top">
-              <span class="tag">{{ t.item.category }}</span>
-              <span v-if="t.item.price" class="price">{{ t.item.price }}</span>
-            </div>
-            <h3 class="card-title">{{ t.item.name }}</h3>
-            <p v-if="t.item.brand || t.item.model" class="card-sub">
-              {{ [t.item.brand, t.item.model].filter(Boolean).join(' · ') }}
-            </p>
-            <p v-if="t.item.description" class="card-desc">{{ t.item.description }}</p>
-            <a
-              v-if="t.item.link"
-              :href="t.item.link"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="card-action"
-            >了解更多 <span aria-hidden="true">↗</span>            </a>
-          </div>
-        </article>
-      </div>
-
-      <p v-else-if="!failed" class="wall-empty">这个分类还没有装备</p>
-
-      <!-- 分页：一页 12 件，页码与总数都由后端分页结果给出 -->
-      <nav v-if="pages > 1" class="pager" aria-label="装备分页">
-        <button
-          type="button"
-          class="pager-btn"
-          :disabled="page <= 1 || pageLoading"
-          @click="goPage(page - 1)"
-        >上一页</button>
-        <span class="pager-info">第 {{ page }} / {{ pages }} 页 · 共 {{ total }} 件</span>
-        <button
-          type="button"
-          class="pager-btn"
-          :disabled="page >= pages || pageLoading"
-          @click="goPage(page + 1)"
-        >下一页</button>
-      </nav>
     </div>
 
     <!-- 选图弹层：两列缩略图，选中带对勾，确认回填对应格子 -->
@@ -566,6 +426,10 @@ onMounted(async () => {
             <template v-else>
               <div class="search-row">
                 <input v-model="keyword" type="search" placeholder="搜索装备名称 / 品牌 / 型号" @keyup.enter="searchLibrary" />
+                <select v-model="pickBrand" class="pick-brand-select" aria-label="品牌筛选">
+                  <option value="">全部品牌</option>
+                  <option v-for="b in libraryBrands" :key="b" :value="b">{{ b }}</option>
+                </select>
                 <button type="button" class="btn-outline" @click="searchLibrary">搜索</button>
               </div>
               <div class="pick-filters" role="tablist" aria-label="装备类型">
@@ -581,20 +445,23 @@ onMounted(async () => {
                 >{{ c }}</button>
               </div>
               <div class="thumb-grid">
-                <button
+                <div
                   v-for="g in libraryWithPhotos"
                   :key="g.id"
-                  type="button"
                   class="thumb"
                   :class="{ selected: selectedGearId === g.id }"
+                  role="button"
+                  tabindex="0"
                   @click="selectedGearId = g.id"
+                  @keydown.enter.prevent="selectedGearId = g.id"
                 >
                   <SmartImage :src="photos(g)[0]" :alt="g.name" />
                   <span class="thumb-name">{{ g.name }}</span>
+                  <button type="button" class="thumb-detail" @click.stop="openLibraryDetail(g)">详情</button>
                   <span v-if="selectedGearId === g.id" class="thumb-check" aria-hidden="true">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7" /></svg>
                   </span>
-                </button>
+                </div>
                 <div v-if="!libraryLoading && !libraryWithPhotos.length" class="sheet-hint">
                   {{ pickCategory ? `没有找到带图片的「${pickCategory}」，换个类型试试` : '没有找到带图片的装备' }}
                 </div>
@@ -607,6 +474,87 @@ onMounted(async () => {
             <button type="button" class="btn-primary" :disabled="!hasSelection || saving" @click="confirmPick">
               {{ saving ? '回填中…' : '确认回填' }}
             </button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
+
+    <!-- 装备库详情弹层 -->
+    <Teleport to="body">
+      <div v-if="libraryDetail" class="pick-mask gear-detail-mask" @click.self="closeLibraryDetail">
+        <div class="gear-detail-sheet" role="dialog" aria-modal="true" :aria-label="libraryDetail.name">
+          <div class="sheet-head">
+            <h3>装备详情</h3>
+            <button type="button" class="pick-close" aria-label="关闭详情" @click="closeLibraryDetail">×</button>
+          </div>
+
+          <div class="gear-detail-body">
+            <div class="gear-detail-main">
+              <div class="gear-detail-media">
+                <div class="gear-detail-hero">
+                  <img
+                    v-if="libraryDetailPhotos.length"
+                    :src="libraryDetailPhotos[libraryDetailPhotoIndex] || libraryDetailPhotos[0]"
+                    :alt="libraryDetail.name"
+                  />
+                  <div v-else class="gear-detail-empty">暂无图片</div>
+                </div>
+                <div v-if="libraryDetailPhotos.length > 1" class="gear-detail-thumbs">
+                  <button
+                    v-for="(p, i) in libraryDetailPhotos"
+                    :key="p"
+                    type="button"
+                    class="gear-detail-thumb"
+                    :class="{ active: i === libraryDetailPhotoIndex }"
+                    @click="libraryDetailPhotoIndex = i"
+                  >
+                    <SmartImage :src="p" :alt="libraryDetail.name" />
+                  </button>
+                </div>
+              </div>
+
+              <div class="gear-detail-info">
+                <span class="gear-detail-category">{{ libraryDetail.category }}</span>
+                <h4>{{ libraryDetail.name }}</h4>
+                <p class="gear-detail-subtitle">
+                  {{ [libraryDetail.brand, libraryDetail.model].filter(Boolean).join(' · ') || '—' }}
+                </p>
+
+                <div v-if="libraryDetail.price" class="gear-detail-price">
+                  <span>参考价格</span>
+                  <strong>{{ libraryDetail.price }}</strong>
+                </div>
+
+                <dl class="gear-detail-meta">
+                  <div><dt>货号</dt><dd>{{ libraryDetail.skuCode || '—' }}</dd></div>
+                  <div><dt>系列</dt><dd>{{ libraryDetail.series || '—' }}</dd></div>
+                  <div><dt>产地</dt><dd>{{ libraryDetail.originPlace || '—' }}</dd></div>
+                  <div><dt>卡片</dt><dd>{{ libraryDetail.tileSize || '1x1' }}</dd></div>
+                </dl>
+              </div>
+            </div>
+
+            <div class="gear-detail-bottom">
+              <div class="gear-detail-description">
+                <span>装备简介</span>
+                <p>{{ libraryDetail.description || '暂无简介' }}</p>
+              </div>
+
+              <div class="gear-detail-link">
+                <span>参考链接</span>
+                <strong>{{ libraryDetail.link || '暂无参考链接' }}</strong>
+              </div>
+            </div>
+          </div>
+
+          <div class="sheet-foot">
+            <button type="button" class="btn-ghost" @click="closeLibraryDetail">关闭</button>
+            <button
+              type="button"
+              class="btn-primary"
+              :disabled="!libraryDetail.link"
+              @click="openLibraryLink(libraryDetail)"
+            >打开参考链接</button>
           </div>
         </div>
       </div>
@@ -807,6 +755,12 @@ onMounted(async () => {
   background: #fff; color: #1a2e2a; font-family: inherit; font-size: 13px;
 }
 .search-row input:focus { outline: none; border-color: #14665b; box-shadow: 0 0 0 3px rgba(20, 102, 91, 0.1); }
+.pick-brand-select {
+  min-width: 110px; max-width: 140px; padding: 9px 10px;
+  border: 1px solid #dfe6e3; border-radius: 9px;
+  background: #fff; color: #1a2e2a; font-family: inherit; font-size: 13px;
+}
+.pick-brand-select:focus { outline: none; border-color: #14665b; box-shadow: 0 0 0 3px rgba(20, 102, 91, 0.1); }
 .pick-filters { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
 .pick-filter {
   padding: 5px 12px; border: 1px solid #eceae4; border-radius: 8px;
@@ -842,6 +796,13 @@ onMounted(async () => {
   color: #fff; font-size: 11px; text-align: left;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+.thumb-detail {
+  position: absolute; left: 6px; top: 6px; z-index: 2;
+  padding: 3px 8px; border: none; border-radius: 999px;
+  background: rgba(20, 102, 91, 0.9); color: #fff;
+  font-size: 11px; font-weight: 700; cursor: pointer;
+}
+.thumb-detail:hover { background: #14665b; }
 .upload-thumb {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
   border: 1px dashed #b8ccc5; background: #f8fbfa; color: #14665b; font-size: 12px;
@@ -856,6 +817,56 @@ onMounted(async () => {
   display: flex; justify-content: flex-end; gap: 10px;
   padding: 14px 20px 18px; border-top: 1px solid #f0f2f0;
 }
+
+/* ===== 装备库详情弹层 ===== */
+.gear-detail-mask { z-index: 2200; }
+.gear-detail-sheet {
+  width: 760px; max-width: 100%; max-height: min(88vh, 720px);
+  display: flex; flex-direction: column;
+  background: #fff; border-radius: 18px; overflow: hidden;
+  box-shadow: 0 24px 72px rgba(11, 40, 35, 0.32);
+}
+.gear-detail-body { display: flex; flex-direction: column; max-height: calc(88vh - 110px); overflow-y: auto; }
+.gear-detail-main { display: grid; grid-template-columns: minmax(220px, 320px) minmax(0, 1fr); flex-shrink: 0; }
+.gear-detail-media { display: flex; flex-direction: column; justify-content: center; padding: 20px; background: #f4f7f5; border-right: 1px solid #eef4f1; }
+.gear-detail-hero {
+  display: flex; align-items: center; justify-content: center;
+  width: 100%; aspect-ratio: 1 / 1; border-radius: 14px; overflow: hidden;
+  background: #fff; box-shadow: 0 8px 24px rgba(20, 102, 91, 0.10);
+}
+.gear-detail-hero img { width: 100%; height: 100%; object-fit: contain; padding: 12px; }
+.gear-detail-empty { color: #9aa8a4; font-size: 12px; }
+.gear-detail-thumbs { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px; }
+.gear-detail-thumb {
+  width: 58px; height: 58px; padding: 0; border: 2px solid transparent; border-radius: 10px;
+  overflow: hidden; background: #fff; cursor: pointer;
+}
+.gear-detail-thumb.active { border-color: #14665b; }
+.gear-detail-thumb :deep(img) { width: 100%; height: 100%; object-fit: cover; display: block; }
+.gear-detail-info { padding: 20px; }
+.gear-detail-bottom { padding: 0 20px 20px; }
+.gear-detail-category {
+  display: inline-block; padding: 4px 10px; border-radius: 999px;
+  background: #e0f1ec; color: #14665b; font-size: 11px; font-weight: 700;
+}
+.gear-detail-info h4 { margin: 10px 0 4px; font-size: 18px; line-height: 1.35; color: #1a2e2a; overflow-wrap: anywhere; }
+.gear-detail-subtitle { margin: 0; color: #5a726d; font-size: 12px; overflow-wrap: anywhere; }
+.gear-detail-price {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin-top: 14px; padding: 10px 12px; border-radius: 10px; background: #fff8dd;
+}
+.gear-detail-price span { color: #8a6d1a; font-size: 12px; }
+.gear-detail-price strong { color: #8a6d1a; font-size: 16px; }
+.gear-detail-meta { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 14px 0; }
+.gear-detail-meta div { padding: 9px 10px; border: 1px solid #eef4f1; border-radius: 9px; background: #fff; }
+.gear-detail-meta dt { color: #5a726d; font-size: 11px; }
+.gear-detail-meta dd { margin: 3px 0 0; color: #1a2e2a; font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
+.gear-detail-description { padding: 11px 12px; border: 1px solid #eef4f1; border-radius: 9px; background: #fff; }
+.gear-detail-description span { color: #5a726d; font-size: 11px; }
+.gear-detail-description p { margin: 5px 0 0; color: #1a2e2a; font-size: 12px; line-height: 1.7; white-space: pre-wrap; }
+.gear-detail-link { margin-top: 12px; padding: 10px 12px; border: 1px dashed #c5d3cd; border-radius: 9px; background: #faf7f0; }
+.gear-detail-link span { color: #5a726d; font-size: 11px; }
+.gear-detail-link strong { display: block; margin-top: 3px; color: #14665b; font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
 
 .media-empty {
   width: 100%; height: 100%; display: flex; flex-direction: column;
@@ -895,6 +906,8 @@ onMounted(async () => {
   box-shadow: 0 8px 30px rgba(20, 102, 91, 0.12);
 }
 .bento-card:focus-within { outline: 2px solid #14665b; outline-offset: 2px; }
+.bento-card.is-link { cursor: pointer; }
+.bento-card.is-link:focus-visible { outline: 2px solid #14665b; outline-offset: 2px; }
 .span-2x2 { padding: 20px; }
 /* 图片统一 1x1：按较短边居中裁切，不拉伸、不留白 */
 .card-media {
@@ -994,6 +1007,13 @@ onMounted(async () => {
   .span-2x2 { padding: 16px; }
   .span-2x2 .card-title { font-size: 18px; }
   .head-mark { display: none; }
+  .search-row { flex-wrap: wrap; }
+  .pick-brand-select { max-width: none; flex: 1; }
+  .gear-detail-sheet { border-radius: 18px 18px 0 0; max-height: 88vh; }
+  .gear-detail-main { grid-template-columns: 1fr; }
+  .gear-detail-media { border-right: none; border-bottom: 1px solid #eef4f1; }
+  .gear-detail-bottom { padding: 0 16px 16px; }
+  .gear-detail-meta { grid-template-columns: 1fr; }
 }
 @media (max-width: 420px) {
   .bento-grid { grid-template-columns: 1fr; }

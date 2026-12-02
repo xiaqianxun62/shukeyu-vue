@@ -31,7 +31,7 @@ onMounted(async () => {
     <div class="container">
       <div class="section-header">
         <h2 class="section-title">事件时间线</h2>
-        <p class="section-desc">俱乐部创立、荣誉时刻、每一件值得记住的事</p>
+        <!-- <p class="section-desc">俱乐部创立、荣誉时刻、每一件值得记住的事</p> -->
       </div>
 
       <ol class="timeline">

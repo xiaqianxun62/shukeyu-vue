@@ -71,10 +71,10 @@ function handleRetry() {
       <button class="cta-toast-close" type="button" aria-label="关闭" @click="handleClose">
         &times;
       </button>
-      <div class="cta-toast-title">小程序跳转失败</div>
-      <div class="cta-toast-desc">
+      <!-- <div class="cta-toast-title">小程序跳转失败</div> -->
+      <!-- <div class="cta-toast-desc">
         请复制下方链接，在微信中打开小程序完成认证与约球。
-      </div>
+      </div> -->
       <div class="cta-toast-link">
         <code>{{ CTA_LINK }}</code>
       </div>

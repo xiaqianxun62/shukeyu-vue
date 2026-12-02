@@ -17,7 +17,7 @@ function shown(key: string): boolean {
 }
 
 const totals = computed(() => [
-  { key: 'users', label: '注册球友', value: data.value?.totalUsers },
+  { key: 'users', label: '注册人数', value: data.value?.totalUsers },
   { key: 'games', label: '累计球局', value: data.value?.totalGames },
   { key: 'matches', label: '累计对局', value: data.value?.totalMatches },
   { key: 'regs', label: '报名人次', value: data.value?.totalRegistrations },
@@ -71,7 +71,7 @@ onMounted(async () => {
     <div class="container">
       <div class="section-header">
         <h2 class="section-title">数据概览</h2>
-        <p class="section-desc">平台运营数据实时汇总 · 公开聚合统计</p>
+        <!-- <p class="section-desc">平台数据实时汇总</p> -->
       </div>
 
       <!-- 总量指标卡 -->

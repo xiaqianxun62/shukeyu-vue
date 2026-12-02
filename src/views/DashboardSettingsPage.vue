@@ -27,7 +27,7 @@ const form = ref<DashboardConfig>({
 })
 
 const toggles = computed(() => [
-  { key: 'showUsers' as const, label: '注册球友', desc: '总量指标卡' },
+  { key: 'showUsers' as const, label: '注册人数', desc: '总量指标卡' },
   { key: 'showGames' as const, label: '累计球局', desc: '总量指标卡' },
   { key: 'showMatches' as const, label: '累计对局', desc: '总量指标卡' },
   { key: 'showRegistrations' as const, label: '报名人次', desc: '总量指标卡' },

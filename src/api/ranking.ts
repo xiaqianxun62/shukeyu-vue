@@ -17,6 +17,6 @@ export interface RankingItem {
  * 积分榜 Top N：官网与小程序同源，读 Redis ZSet。
  * @param type 类别：1单打(默认) 2双打(同性别) 3混双
  */
-export function fetchRanking(n = 10, type = 1): Promise<RankingItem[]> {
+export function fetchRanking(n = 10, type = 2): Promise<RankingItem[]> {
   return request<RankingItem[]>(`/ranking?n=${n}&type=${type}`)
 }

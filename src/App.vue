@@ -6,6 +6,7 @@ import DashboardSection from './components/DashboardSection.vue'
 import AdminSection from './components/AdminSection.vue'
 import RankingSection from './components/RankingSection.vue'
 import GearShowcaseSection from './components/GearShowcaseSection.vue'
+import UserGearWallSection from './components/UserGearWallSection.vue'
 import CtaToast from './components/CtaToast.vue'
 import HomeNoticeModal from './components/HomeNoticeModal.vue'
 import FooterSection from './components/FooterSection.vue'
@@ -262,8 +263,10 @@ onBeforeUnmount(() => {
         <AdminSection />
         <ClubCultureSection />
         <CultureTimelineSection />
-        <!-- 球友装备墙：分页展示，一页 12 件 -->
+        <!-- 公共装备库：分页展示，一页 12 件 -->
         <GearShowcaseSection @login="handleCtaClick" />
+        <!-- 球友自己的装备墙：公开分页展示，一页 12 件 -->
+        <UserGearWallSection />
         <RankingSection />
       </main>
       <FooterSection />

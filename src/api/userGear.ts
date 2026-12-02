@@ -35,6 +35,37 @@ export interface UserGearPayload {
   sort?: number
 }
 
+/** 首页公开展示的球友装备条目（只展示带图片的装备） */
+export interface PublicUserGearItem {
+  id: number
+  userId: number
+  ownerName: string
+  ownerAvatar?: string | null
+  category: string
+  name: string
+  brand?: string | null
+  model?: string | null
+  description?: string | null
+  price?: string | null
+  link?: string | null
+  photos?: string | null
+  source: string
+  createTime?: string
+}
+
+export interface PublicUserGearPage {
+  items: PublicUserGearItem[]
+  page: number
+  pageSize: number
+  total: number
+  pages: number
+}
+
+/** 首页球友装备墙：公开分页，一页 8 件 */
+export function listPublicUserGear(page = 1, pageSize = 8): Promise<PublicUserGearPage> {
+  return request<PublicUserGearPage>(`/user-gear/public?page=${page}&pageSize=${pageSize}`)
+}
+
 /** 当前登录用户的全部装备（全部接口需登录） */
 export function listUserGear(): Promise<UserGearItem[]> {
   return request<UserGearItem[]>('/user-gear')

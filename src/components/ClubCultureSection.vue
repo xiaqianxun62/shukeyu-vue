@@ -71,7 +71,7 @@ onMounted(async () => {
         <aside v-if="values.length" class="culture-values-card">
           <div class="values-heading">
             <span class="values-kicker">OUR VALUES</span>
-            <h3>我们坚持什么</h3>
+            <h3>我们的目标是什么</h3>
           </div>
           <ul class="values-list">
             <li v-for="(v, i) in values" :key="i" class="value-item">

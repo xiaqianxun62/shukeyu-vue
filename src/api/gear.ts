@@ -7,7 +7,7 @@ export interface GearItem {
   name: string
   brand?: string | null
   model?: string | null
-  /** 商品代码 / 官方货号 */
+  /** 商品代码 / 官方货号，批量导入去重键 */
   skuCode?: string | null
   /** 系列，如「天斧系列」 */
   series?: string | null
@@ -33,6 +33,9 @@ export interface GearPayload {
   name: string
   brand?: string
   model?: string
+  skuCode?: string
+  series?: string
+  originPlace?: string
   description?: string
   price?: string
   link?: string
@@ -91,6 +94,40 @@ export function listGearItems(keyword = '', category = ''): Promise<GearItem[]> 
 /** 管理：含隐藏条目，需 settings:manage */
 export function listGearItemsForManage(): Promise<GearItem[]> {
   return request<GearItem[]>('/gear-items/manage')
+}
+
+export interface GearImportItemPayload {
+  category?: string | null
+  name?: string | null
+  brand?: string | null
+  model?: string | null
+  skuCode?: string | null
+  series?: string | null
+  originPlace?: string | null
+  description?: string | null
+  price?: string | null
+  link?: string | null
+  photoUrl?: string | null
+}
+
+export interface GearImportResult {
+  total: number
+  created: number
+  updated: number
+  skipped: number
+  failed: number
+  failures: { index: number; name: string | null; reason: string }[]
+}
+
+/** 管理：批量导入装备 JSON，overwrite=true 时按货号覆盖已存在条目 */
+export function importGearItems(
+  items: GearImportItemPayload[],
+  overwrite = true,
+): Promise<GearImportResult> {
+  return request<GearImportResult>(`/gear-items/import?overwrite=${overwrite}`, {
+    method: 'POST',
+    body: items,
+  })
 }
 
 export function getGearItem(id: number): Promise<GearItem> {
