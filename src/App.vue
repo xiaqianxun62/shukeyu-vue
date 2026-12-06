@@ -22,6 +22,7 @@ import FeeManagementPage from './views/FeeManagementPage.vue'
 import QuestionManagementPage from './views/QuestionManagementPage.vue'
 import VisitLogPage from './views/VisitLogPage.vue'
 import TournamentManagementPage from './views/TournamentManagementPage.vue'
+import McpMatchPage from './views/McpMatchPage.vue'
 import GameManagementPage from './views/GameManagementPage.vue'
 import ClubCulturePage from './views/ClubCulturePage.vue'
 import CultureTimelinePage from './views/CultureTimelinePage.vue'
@@ -31,6 +32,7 @@ import GameDetailPage from './views/GameDetailPage.vue'
 import AiChatPage from './views/AiChatPage.vue'
 import ClubCultureSection from './components/ClubCultureSection.vue'
 import CultureTimelineSection from './components/CultureTimelineSection.vue'
+import McpMatchPlazaSection from './components/McpMatchPlazaSection.vue'
 import { useAuth } from './composables/useAuth'
 import { isMobileDevice, mobileSiteUrl } from './utils/device'
 
@@ -38,7 +40,7 @@ import { isMobileDevice, mobileSiteUrl } from './utils/device'
  * 极简 hash 路由：官网用 #hero 等锚点做滚动，登录页用 #/login、#/register 区分。
  * 不引入 vue-router，保持零依赖。
  */
-type Route = 'home' | 'login' | 'register' | 'profile' | 'settings' | 'footer' | 'notice' | 'admin' | 'courts' | 'booking' | 'fees' | 'questions' | 'visitlogs' | 'tournaments' | 'games' | 'culture' | 'culture-timeline' | 'dashboard-settings' | 'gear' | 'game' | 'ai'
+type Route = 'home' | 'login' | 'register' | 'profile' | 'settings' | 'footer' | 'notice' | 'admin' | 'courts' | 'booking' | 'fees' | 'questions' | 'visitlogs' | 'tournaments' | 'mcp' | 'games' | 'culture' | 'culture-timeline' | 'dashboard-settings' | 'gear' | 'game' | 'ai'
 
 const showCtaToast = ref(false)
 const gameId = ref<number | null>(null)
@@ -83,7 +85,7 @@ function currentRoute(): Route {
     return 'game'
   }
   gameId.value = null
-  if (hash === 'login' || hash === 'register' || hash === 'profile' || hash === 'settings' || hash === 'footer' || hash === 'notice' || hash === 'admin' || hash === 'courts' || hash === 'booking' || hash === 'fees' || hash === 'questions' || hash === 'visitlogs' || hash === 'tournaments' || hash === 'games' || hash === 'culture' || hash === 'culture-timeline' || hash === 'dashboard-settings' || hash === 'gear' || hash === 'ai') return hash as Route
+  if (hash === 'login' || hash === 'register' || hash === 'profile' || hash === 'settings' || hash === 'footer' || hash === 'notice' || hash === 'admin' || hash === 'courts' || hash === 'booking' || hash === 'fees' || hash === 'questions' || hash === 'visitlogs' || hash === 'tournaments' || hash === 'mcp' || hash === 'games' || hash === 'culture' || hash === 'culture-timeline' || hash === 'dashboard-settings' || hash === 'gear' || hash === 'ai') return hash as Route
   return 'home'
 }
 
@@ -149,6 +151,11 @@ function handleVisitLogsClick(): void {
 /** 用户菜单「大型比赛管理」（持赛事管理权限） */
 function handleTournamentsClick(): void {
   window.location.hash = '#/tournaments'
+}
+
+/** 用户菜单「赛事线索」（持赛事管理权限） */
+function handleMcpMatchesClick(): void {
+  window.location.hash = '#/mcp'
 }
 
 /** 用户菜单「球局管理」（持球局管理权限） */
@@ -229,6 +236,7 @@ onBeforeUnmount(() => {
     <QuestionManagementPage v-else-if="route === 'questions'" @back="handleBack" />
     <VisitLogPage v-else-if="route === 'visitlogs'" @back="handleBack" />
     <TournamentManagementPage v-else-if="route === 'tournaments'" @back="handleBack" />
+    <McpMatchPage v-else-if="route === 'mcp'" @back="handleBack" />
     <GameManagementPage v-else-if="route === 'games'" @back="handleBack" />
     <ClubCulturePage v-else-if="route === 'culture'" @back="handleBack" />
     <CultureTimelinePage v-else-if="route === 'culture-timeline'" @back="handleBack" />
@@ -255,7 +263,7 @@ onBeforeUnmount(() => {
           ×
         </button>
       </div>
-      <NavHeader @cta-click="handleCtaClick" @profile-click="handleProfileClick" @settings-click="handleSettingsClick" @footer-click="handleFooterClick" @notice-click="handleNoticeClick" @admin-click="handleAdminClick" @courts-click="handleCourtsClick" @booking-click="handleBookingClick" @fees-click="handleFeesClick" @questions-click="handleQuestionsClick" @visit-logs-click="handleVisitLogsClick" @tournaments-click="handleTournamentsClick" @games-click="handleGamesClick" @culture-click="handleCultureClick" @culture-timeline-click="handleCultureTimelineClick" @dashboard-settings-click="handleDashboardSettingsClick" @gear-click="handleGearClick" @ai-click="handleAiClick" />
+      <NavHeader @cta-click="handleCtaClick" @profile-click="handleProfileClick" @settings-click="handleSettingsClick" @footer-click="handleFooterClick" @notice-click="handleNoticeClick" @admin-click="handleAdminClick" @courts-click="handleCourtsClick" @booking-click="handleBookingClick" @fees-click="handleFeesClick" @questions-click="handleQuestionsClick" @visit-logs-click="handleVisitLogsClick" @tournaments-click="handleTournamentsClick" @mcp-matches-click="handleMcpMatchesClick" @games-click="handleGamesClick" @culture-click="handleCultureClick" @culture-timeline-click="handleCultureTimelineClick" @dashboard-settings-click="handleDashboardSettingsClick" @gear-click="handleGearClick" @ai-click="handleAiClick" />
       <main>
         <HeroSection @cta="handleCtaClick" />
         <!-- 首页定位为数据与管理：首屏保留，下方为数据看板 + 管理入口 + 积分榜 -->
@@ -267,6 +275,8 @@ onBeforeUnmount(() => {
         <GearShowcaseSection @login="handleCtaClick" />
         <!-- 球友自己的装备墙：公开分页展示，一页 12 件 -->
         <UserGearWallSection />
+        <!-- 赛事广场：MCP 采集 + 管理员上架的外部赛事，没有可展示的就不渲染 -->
+        <McpMatchPlazaSection />
         <RankingSection />
       </main>
       <FooterSection />

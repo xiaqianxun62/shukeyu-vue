@@ -23,6 +23,8 @@ const emit = defineEmits<{
   visitLogsClick: []
   /** 用户菜单「大型比赛管理」（持赛事管理权限） */
   tournamentsClick: []
+  /** 用户菜单「赛事线索」（持赛事管理权限，MCP 采集的外部赛事） */
+  mcpMatchesClick: []
   /** 用户菜单「球局管理」（持球局管理权限） */
   gamesClick: []
   /** 用户菜单「俱乐部文化」（仅管理员） */
@@ -64,6 +66,7 @@ interface MenuItem {
 const MENU: MenuItem[] = [
   { id: 'hero', label: '首页', primary: true },
   { id: 'dashboard', label: '数据看板', primary: true },
+  { id: 'matches', label: '赛事广场', primary: true },
   { id: 'ranking', label: '积分榜', primary: true },
 ]
 
@@ -366,6 +369,10 @@ onBeforeUnmount(() => {
             <SvgIcon type="trophy" :size="15" />
             大型比赛管理
           </button>
+          <button v-if="canTournaments" type="button" class="dropdown-item" @click="emit('mcpMatchesClick')">
+            <SvgIcon type="megaphone" :size="15" />
+            赛事线索
+          </button>
           <button v-if="canGames" type="button" class="dropdown-item" @click="emit('gamesClick')">
             <SvgIcon type="court" :size="15" />
             球局管理
@@ -511,6 +518,10 @@ onBeforeUnmount(() => {
           <button v-if="canTournaments" type="button" class="drawer-profile" @click="emit('tournamentsClick')">
             <SvgIcon type="trophy" :size="16" />
             大型比赛管理
+          </button>
+          <button v-if="canTournaments" type="button" class="drawer-profile" @click="emit('mcpMatchesClick')">
+            <SvgIcon type="megaphone" :size="16" />
+            赛事线索
           </button>
           <button v-if="canGames" type="button" class="drawer-profile" @click="emit('gamesClick')">
             <SvgIcon type="court" :size="16" />
