@@ -284,6 +284,25 @@ async function clearSlot(cat: SlotKey): Promise<void> {
   }
 }
 
+function tiltCard(e: PointerEvent): void {
+  const el = e.currentTarget as HTMLElement | null
+  if (!el) return
+  const rect = el.getBoundingClientRect()
+  const x = (e.clientX - rect.left) / rect.width - 0.5
+  const y = (e.clientY - rect.top) / rect.height - 0.5
+  el.style.setProperty('--rx', `${(-y * 10).toFixed(2)}deg`)
+  el.style.setProperty('--ry', `${(x * 10).toFixed(2)}deg`)
+  el.style.setProperty('--mx', `${(x * 100).toFixed(1)}%`)
+  el.style.setProperty('--my', `${(y * 100).toFixed(1)}%`)
+}
+
+function resetCard(e: PointerEvent): void {
+  const el = e.currentTarget as HTMLElement | null
+  if (!el) return
+  el.style.setProperty('--rx', '0deg')
+  el.style.setProperty('--ry', '0deg')
+}
+
 onMounted(() => {
   void loadMy()
 })
@@ -323,7 +342,7 @@ onMounted(() => {
 
         <div v-else-if="myLoading" class="mine-loading">装备卡加载中…</div>
 
-        <article v-else class="gear-card">
+        <article v-else class="gear-card" @pointermove="tiltCard" @pointerleave="resetCard">
           <!-- <button
             type="button"
             class="card-cover"
@@ -630,6 +649,36 @@ onMounted(() => {
 .gear-card {
   width: 100%;
   overflow: hidden; border: 1px solid #dfe9e5; border-radius: 14px; background: #fff;
+  transform-style: preserve-3d;
+  transform: perspective(1000px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transition: transform 0.12s ease-out, box-shadow 0.2s ease-out;
+  will-change: transform;
+  box-shadow:
+    calc(var(--ry, 0deg) * -0.5) 16px 28px rgba(11, 40, 35, 0.16),
+    0 4px 12px rgba(11, 40, 35, 0.08);
+}
+.gear-card .gear-body {
+  transform: translateZ(16px);
+}
+.gear-card .slots-grid {
+  transform: translateZ(24px);
+}
+.gear-card .slot-media {
+  transform: translateZ(8px);
+}
+.gear-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(
+    circle at calc(50% + var(--mx, 0%)) calc(50% + var(--my, 0%)),
+    rgba(255, 255, 255, 0.26),
+    transparent 46%
+  );
+  mix-blend-mode: soft-light;
+  opacity: 0.85;
 }
 .card-cover {
   position: relative; display: block; width: 100%; aspect-ratio: 6.5 / 1; flex-shrink: 0;
@@ -1026,6 +1075,8 @@ onMounted(() => {
 @media (prefers-reduced-motion: reduce) {
   .bento-card, .filter, .btn-primary { transition: none; }
   .bento-card:hover { transform: none; }
+  .gear-card { transform: none !important; transition: none !important; }
+  .gear-card::after { display: none; }
   .sk-line { animation: none; }
 }
 </style>
