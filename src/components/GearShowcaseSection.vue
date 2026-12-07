@@ -727,7 +727,7 @@ onMounted(() => {
 .slot-media {
   position: relative; display: block; width: 100%; height: 100%; padding: 0;
   border: 1px solid #e3ece8; border-radius: 14px; overflow: hidden;
-  background: radial-gradient(circle at 30% 20%, #ffffff 0%, #f2f7f4 100%);
+  background: linear-gradient(180deg, #ffffff 0%, #f0f6f3 100%);
   cursor: pointer;
   transform-style: preserve-3d;
   transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
@@ -737,7 +737,8 @@ onMounted(() => {
 }
 .slot-media :deep(img) {
   width: 100%; height: 100%; object-fit: contain; display: block;
-  padding: 14px; transform: translateZ(14px);
+  padding: 8px; transform: translateZ(14px);
+  filter: drop-shadow(0 10px 14px rgba(11, 40, 35, 0.12));
 }
 .slot-media:hover {
   border-color: #14665b;
