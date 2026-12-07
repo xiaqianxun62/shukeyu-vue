@@ -713,31 +713,36 @@ onMounted(async () => {
                 <span class="tag" :class="'st' + t.status">{{ t.statusText }}</span>
               </td>
               <td class="actions" data-label="操作">
-                <button class="btn mini" @click.stop="selectTournament(t.id)">管理</button>
-                <button
-                  class="btn mini"
-                  :disabled="t.status === 2 || t.status === 3 || t.status === 4"
-                  @click.stop="openEdit(t)"
-                >
-                  编辑
-                </button>
-                <button
-                  class="btn mini"
-                  :disabled="t.status !== 0 || isBusy('draw:' + t.id) || isBusy('cancel:' + t.id)"
-                  :title="drawBlockReason(t) ?? '抽签分组'"
-                  @click.stop="handleDraw(t)"
-                >
-                  <LoadingSpinner v-if="isBusy('draw:' + t.id)" :size="12" label="" />
-                  抽签
-                </button>
-                <button
-                  class="btn mini danger"
-                  :disabled="t.status === 2 || t.status === 3 || t.status === 4 || isBusy('cancel:' + t.id) || isBusy('draw:' + t.id)"
-                  @click.stop="handleCancel(t)"
-                >
-                  <LoadingSpinner v-if="isBusy('cancel:' + t.id)" :size="12" label="" />
-                  取消
-                </button>
+                <details class="action-menu" @click.stop>
+                  <summary class="btn mini action-trigger">操作 ▾</summary>
+                  <div class="action-menu-list">
+                    <button class="menu-item" @click.stop="selectTournament(t.id)">管理</button>
+                    <button
+                      class="menu-item"
+                      :disabled="t.status === 2 || t.status === 3 || t.status === 4"
+                      @click.stop="openEdit(t)"
+                    >
+                      编辑
+                    </button>
+                    <button
+                      class="menu-item"
+                      :disabled="t.status !== 0 || isBusy('draw:' + t.id) || isBusy('cancel:' + t.id)"
+                      :title="drawBlockReason(t) ?? '抽签分组'"
+                      @click.stop="handleDraw(t)"
+                    >
+                      <LoadingSpinner v-if="isBusy('draw:' + t.id)" :size="12" label="" />
+                      抽签
+                    </button>
+                    <button
+                      class="menu-item danger"
+                      :disabled="t.status === 2 || t.status === 3 || t.status === 4 || isBusy('cancel:' + t.id) || isBusy('draw:' + t.id)"
+                      @click.stop="handleCancel(t)"
+                    >
+                      <LoadingSpinner v-if="isBusy('cancel:' + t.id)" :size="12" label="" />
+                      取消
+                    </button>
+                  </div>
+                </details>
               </td>
             </tr>
           </tbody>
@@ -1389,6 +1394,26 @@ onMounted(async () => {
 .sub { color: #5a726d; font-size: 12px; font-weight: 400; }
 .sub.block, .tag.block { display: block; }
 .actions { text-align: right; display: flex; gap: 6px; justify-content: flex-end; }
+
+.action-menu { position: relative; display: inline-block; }
+.action-menu > summary { list-style: none; cursor: pointer; }
+.action-menu > summary::-webkit-details-marker { display: none; }
+.action-menu-list {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 20;
+  min-width: 120px; padding: 6px;
+  background: #fff; border: 1px solid #e3e8e6; border-radius: 10px;
+  box-shadow: 0 10px 28px rgba(20, 102, 91, 0.18);
+  display: flex; flex-direction: column; gap: 4px;
+}
+.action-menu[open] .action-trigger { background: #14665b; color: #fff; }
+.menu-item {
+  border: none; background: none; text-align: left;
+  padding: 7px 10px; border-radius: 8px; font-size: 12px; font-weight: 600;
+  color: #1a2e2a; cursor: pointer; transition: background 0.15s ease;
+}
+.menu-item:hover:not(:disabled) { background: #eef6f3; color: #14665b; }
+.menu-item:disabled { opacity: 0.45; cursor: not-allowed; }
+.menu-item.danger:hover:not(:disabled) { background: #fbeae7; color: #b33a2e; }
 .tag { font-size: 11px; padding: 2px 8px; border-radius: 4px; display: inline-block; background: #f0efea; color: #5a726d; }
 .tag.ok { background: #e0f1ec; color: #14665b; }
 .tag.warn { background: #fdf6e3; color: #7a4f1b; }

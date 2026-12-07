@@ -529,7 +529,9 @@ onMounted(() => {
 .top { display: flex; align-items: center; gap: 16px; margin-bottom: 18px; flex-wrap: wrap; }
 .top h1 { font-size: 20px; font-weight: 700; color: #1a2e2a; margin: 0; }
 .back { background: none; border: none; color: #14665b; font-size: 14px; cursor: pointer; }
-.tabs { margin-left: auto; display: flex; gap: 6px; background: #eef2f0; padding: 4px; border-radius: 10px; flex-wrap: wrap; }
+.tabs { margin-left: auto; display: flex; gap: 6px; background: #eef2f0; padding: 4px; border-radius: 10px; flex-wrap: wrap; box-shadow: inset 0 1px 3px rgba(20,102,91,.08); }
+.sum-item { background: #faf7f0; padding: 10px 12px; border-radius: 10px; }
+.modal { box-shadow: 0 18px 48px rgba(20,102,91,.22); }
 .tab { border: none; background: none; padding: 6px 14px; border-radius: 8px; font-size: 13px; font-weight: 600; color: #5a726d; cursor: pointer; }
 .tab.active { background: #fff; color: #14665b; box-shadow: 0 1px 4px rgba(20,102,91,.12); }
 

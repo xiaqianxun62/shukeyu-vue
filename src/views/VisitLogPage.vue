@@ -163,7 +163,9 @@ onMounted(load)
 .denied h2 { margin: 0 0 12px; }
 .denied p { color: #5a726d; margin-bottom: 24px; }
 
-.toolbar { display: flex; gap: 10px; margin-bottom: 14px; }
+.toolbar { display: flex; gap: 10px; margin-bottom: 14px; padding: 12px; background: #fff; border-radius: 12px; box-shadow: 0 2px 8px rgba(20,102,91,.06); flex-wrap: wrap; }
+.table tbody tr:hover { background: #f7faf9; }
+.ip-cell { background: #eef6f3; padding: 2px 8px; border-radius: 6px; }
 .ip-input { flex: 1; max-width: 320px; padding: 8px 12px; border: 1px solid #e3e8e6; border-radius: 8px; font-size: 13px; color: #1a2e2a; background: #fff; transition: border-color .15s ease, box-shadow .15s ease; }
 .ip-input:focus { outline: none; border-color: #14665b; box-shadow: 0 0 0 3px rgba(20,102,91,.12); }
 .limit-select { padding: 8px 10px; border: 1px solid #e3e8e6; border-radius: 8px; font-size: 13px; color: #1a2e2a; background: #fff; transition: border-color .15s ease, box-shadow .15s ease; }

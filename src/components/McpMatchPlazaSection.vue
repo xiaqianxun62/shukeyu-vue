@@ -85,7 +85,7 @@ onMounted(() => { void load(1) })
         <p class="section-desc">校内外羽毛球赛事，人工核对后收录 · 共 {{ total }} 场</p>
       </div>
 
-      <div class="match-grid" :class="{ fading: loading }">
+      <div class="match-grid" :class="{ fading: loading, 'is-single': items.length === 1 }">
         <article v-for="item in items" :key="item.id" class="match-card">
           <div class="match-top">
             <span class="match-date">{{ dateText(item.startDate) }}</span>
@@ -103,9 +103,10 @@ onMounted(() => { void load(1) })
             <span class="place-text">
               <span v-if="item.place">{{ item.place }}</span>
               <span v-else class="muted">地点待确认</span>
-              <span v-if="item.organizer" class="muted"> · {{ item.organizer }}</span>
             </span>
           </p>
+
+          <p v-if="item.organizer" class="match-org">主办：{{ item.organizer }}</p>
 
           <div class="match-foot">
             <span
@@ -137,36 +138,47 @@ onMounted(() => { void load(1) })
 </template>
 
 <style scoped>
-.matches-section { background: var(--bg); }
+.matches-section { background: var(--bg); padding: 12px 0 28px; }
 .matches-section .container { max-width: 960px; }
+
+.section-header { margin-bottom: 18px; }
+.section-title {
+  margin: 0 0 6px;
+  font-size: 24px;
+  font-weight: 800;
+  color: var(--text);
+  letter-spacing: 0.01em;
+}
+.section-desc { margin: 0; font-size: 13px; color: var(--text-muted); }
 
 .match-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 20px;
   transition: opacity 0.2s ease-out;
-  justify-items: stretch;
 }
 .match-grid.fading { opacity: 0.55; }
+.match-grid.is-single {
+  max-width: 560px;
+  margin: 0 auto;
+  grid-template-columns: 1fr;
+}
 
 .match-card {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 20px;
+  gap: 12px;
+  padding: 22px 22px 18px;
   background: var(--card);
   border: 1px solid var(--border-light);
-  border-radius: 16px;
-  box-shadow: 0 4px 14px rgba(20, 102, 91, 0.07);
+  border-radius: 18px;
+  box-shadow: 0 6px 18px rgba(20, 102, 91, 0.08);
   transition: transform 0.22s ease-out, box-shadow 0.22s ease-out, border-color 0.22s ease-out;
-  max-width: 380px;
-  width: 100%;
-  margin: 0 auto;
-  height: 100%;
+  min-height: 190px;
 }
 .match-card:hover {
-  transform: translateY(-3px);
-  box-shadow: 0 10px 24px rgba(20, 102, 91, 0.14);
+  transform: translateY(-4px);
+  box-shadow: 0 14px 30px rgba(20, 102, 91, 0.16);
   border-color: var(--primary-light);
 }
 
@@ -177,7 +189,7 @@ onMounted(() => { void load(1) })
   color: var(--primary);
   background: var(--success-bg);
   border-radius: 999px;
-  padding: 4px 11px;
+  padding: 5px 12px;
   letter-spacing: 0.02em;
 }
 .match-fee {
@@ -186,13 +198,13 @@ onMounted(() => { void load(1) })
   color: #8a6a12;
   background: #fdf3d6;
   border-radius: 999px;
-  padding: 4px 11px;
+  padding: 5px 12px;
 }
 .match-fee.free { color: #14665b; background: #e0f1ec; }
 
 .match-name {
-  margin: 0;
-  font-size: 17px;
+  margin: 2px 0 0;
+  font-size: 18px;
   font-weight: 800;
   line-height: 1.35;
   color: var(--text);
@@ -219,21 +231,28 @@ onMounted(() => { void load(1) })
   overflow: hidden;
 }
 .place-icon {
-  width: 14px;
-  height: 14px;
+  width: 15px;
+  height: 15px;
   flex-shrink: 0;
   margin-top: 2px;
   color: var(--primary);
-  opacity: 0.8;
+  opacity: 0.85;
+}
+
+.match-org {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+  padding-left: 21px;
 }
 
 .match-foot {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
   margin-top: auto;
-  padding-top: 12px;
+  padding-top: 14px;
   border-top: 1px dashed var(--border-light);
 }
 .deadline { font-size: 12px; color: var(--text-muted); font-weight: 500; }
@@ -245,13 +264,14 @@ onMounted(() => { void load(1) })
   font-weight: 700;
   color: var(--primary);
   text-decoration: none;
-  padding: 4px 10px;
+  padding: 6px 12px;
   border-radius: 8px;
-  transition: background 0.2s ease-out;
+  background: var(--success-bg);
+  transition: background 0.2s ease-out, transform 0.2s ease-out;
 }
-.match-link:hover { background: var(--success-bg); text-decoration: none; }
+.match-link:hover { background: #d7ece5; text-decoration: none; transform: translateX(1px); }
 
-.pager { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 20px; }
+.pager { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 22px; }
 .pager-btn {
   padding: 8px 16px; border: 1px solid var(--border, #dfe6e3); border-radius: 10px;
   background: var(--card); color: var(--primary); font-family: inherit; font-size: 13px;
@@ -262,4 +282,12 @@ onMounted(() => { void load(1) })
 .pager-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .pager-info { font-size: 13px; color: var(--text-muted); }
 
+@media (max-width: 640px) {
+  .matches-section .container { padding: 0 12px; }
+  .match-grid { grid-template-columns: 1fr; gap: 14px; }
+  .match-grid.is-single { max-width: none; }
+  .match-card { padding: 18px 16px 14px; min-height: 0; }
+  .match-name { font-size: 17px; }
+  .match-link { padding: 5px 10px; }
+}
 </style>

@@ -166,16 +166,33 @@ onMounted(load)
 
     <section v-else class="content">
       <!-- 骨架屏 -->
-      <table v-if="loading" class="admin-skeleton" aria-label="球场列表加载中">
-        <tbody>
-          <tr v-for="n in 5" :key="n" class="sk-row">
-            <td>
-              <div class="admin-sk-line admin-sk-w34"></div>
-              <div class="admin-sk-line admin-sk-w60 admin-sk-mt6"></div>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+      <!-- 统计条 -->
+      <div v-if="!loading && !error && list.length" class="stats-row">
+        <div class="stat-card">
+          <span class="stat-num">{{ list.length }}</span>
+          <span class="stat-label">球场总数</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-num">{{ list.filter((c) => c.enabled).length }}</span>
+          <span class="stat-label">启用中</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-num">{{ list.filter((c) => c.bookingEnabled).length }}</span>
+          <span class="stat-label">开放预定</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-num">{{ list.filter((c) => refCount(c) > 0).length }}</span>
+          <span class="stat-label">已被引用</span>
+        </div>
+      </div>
+
+      <div v-if="loading" class="card-skeleton" aria-label="球场列表加载中">
+        <div v-for="n in 4" :key="n" class="court-card sk">
+          <div class="admin-sk-line admin-sk-w34"></div>
+          <div class="admin-sk-line admin-sk-w60 admin-sk-mt6"></div>
+          <div class="admin-sk-line admin-sk-w40 admin-sk-mt6"></div>
+        </div>
+      </div>
 
       <div v-else-if="error" class="admin-state">
         <span class="admin-state-ic err">
@@ -197,66 +214,74 @@ onMounted(load)
         <p class="admin-state-text">还没有球场场地，点右上角「+ 新增球场」开始</p>
       </div>
 
-      <table v-else class="table">
-        <thead>
-          <tr>
-            <th>排序</th>
-            <th>球场名称</th>
-            <th>地址</th>
-            <th>经纬度</th>
-            <th>引用</th>
-            <th>预定配置</th>
-            <th>状态</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="c in list" :key="c.id">
-            <td data-label="排序">{{ c.sort }}</td>
-            <td class="name-cell" data-label="球场名称">{{ c.name }}<span v-if="!c.enabled" class="tag-disabled">已停用</span></td>
-            <td class="sub" data-label="地址">{{ c.address || '—' }}</td>
-            <td class="sub" data-label="经纬度">
-              <span v-if="c.lat != null && c.lng != null">{{ c.lat.toFixed(5) }}, {{ c.lng.toFixed(5) }}</span>
-              <span v-else>—</span>
-            </td>
-            <td class="sub" data-label="引用">{{ refText(c) }}</td>
-            <td class="sub" data-label="预定">
-              <template v-if="c.bookingEnabled">
+      <div v-else class="court-grid">
+        <article v-for="c in list" :key="c.id" class="court-card" :class="{ disabled: !c.enabled, referenced: refCount(c) > 0 }">
+          <div class="card-head">
+            <div class="card-title-row">
+              <span class="sort-badge">#{{ c.sort }}</span>
+              <h3 class="court-name">{{ c.name }}</h3>
+              <span v-if="!c.enabled" class="tag-disabled">已停用</span>
+            </div>
+            <span :class="['tag', c.enabled ? 'ok' : 'off']">{{ c.enabled ? '启用' : '停用' }}</span>
+          </div>
+
+          <div class="card-meta">
+            <div class="meta-row">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 21s-6-5.33-6-10a6 6 0 1 1 12 0c0 4.67-6 10-6 10Z" />
+                <circle cx="12" cy="11" r="2" />
+              </svg>
+              <span>{{ c.address || '未填写地址' }}</span>
+            </div>
+            <div class="meta-row">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" />
+              </svg>
+              <span v-if="c.bookingEnabled">
                 {{ c.openTime }}–{{ c.closeTime }} · {{ c.slotMinutes }} 分钟 · 提前 {{ c.bookingDaysAhead }} 天
-                <span class="booked-count">{{ c.bookingCount }} 个待约</span>
-              </template>
-              <span v-else>未开放预定</span>
-            </td>
-            <td data-label="状态">
-              <span :class="['tag', c.enabled ? 'ok' : 'off']">{{ c.enabled ? '启用' : '停用' }}</span>
-            </td>
-            <td class="actions">
-              <button class="btn" :disabled="togglingId === c.id || deletingId === c.id" @click="openEdit(c)">编辑</button>
-              <button
-                class="btn"
-                :class="c.enabled ? 'warn' : 'primary'"
-                :disabled="togglingId === c.id || deletingId === c.id"
-                @click="handleToggle(c)"
-              >
-                <LoadingSpinner v-if="togglingId === c.id" :size="12" :light="!c.enabled" label="" />
-                {{ c.enabled ? '停用' : '启用' }}
-              </button>
-              <button
-                class="btn danger"
-                :disabled="togglingId === c.id || deletingId === c.id || refCount(c) > 0"
-                :title="refCount(c) > 0 ? '已被业务数据引用，请改为停用' : '删除场地'"
-                @click="handleDelete(c)"
-              >
-                <LoadingSpinner v-if="deletingId === c.id" :size="12" light label="" />
-                删除
-              </button>
-            </td>
-          </tr>
-          <tr v-if="list.length === 0">
-            <td colspan="8" class="empty">还没有球场场地，点右上角 + 新增</td>
-          </tr>
-        </tbody>
-      </table>
+              </span>
+              <span v-else>未开放线上预定</span>
+              <span v-if="c.bookingEnabled" class="booked-count">{{ c.bookingCount }} 个待约</span>
+            </div>
+            <div class="meta-row">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                <circle cx="9" cy="7" r="4" />
+                <path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
+              </svg>
+              <span>{{ refText(c) }}</span>
+            </div>
+            <div v-if="c.lat != null && c.lng != null" class="meta-row coord">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z" />
+              </svg>
+              <span>{{ c.lat.toFixed(5) }}, {{ c.lng.toFixed(5) }}</span>
+            </div>
+          </div>
+
+          <div class="card-actions">
+            <button class="btn" :disabled="togglingId === c.id || deletingId === c.id" @click="openEdit(c)">编辑</button>
+            <button
+              class="btn"
+              :class="c.enabled ? 'warn' : 'primary'"
+              :disabled="togglingId === c.id || deletingId === c.id"
+              @click="handleToggle(c)"
+            >
+              <LoadingSpinner v-if="togglingId === c.id" :size="12" :light="!c.enabled" label="" />
+              {{ c.enabled ? '停用' : '启用' }}
+            </button>
+            <button
+              class="btn danger"
+              :disabled="togglingId === c.id || deletingId === c.id || refCount(c) > 0"
+              :title="refCount(c) > 0 ? '已被业务数据引用，请改为停用' : '删除场地'"
+              @click="handleDelete(c)"
+            >
+              <LoadingSpinner v-if="deletingId === c.id" :size="12" light label="" />
+              删除
+            </button>
+          </div>
+        </article>
+      </div>
     </section>
 
     <!-- 新增 / 编辑弹框 -->
@@ -370,20 +395,120 @@ onMounted(load)
 .denied h2 { margin: 0 0 12px; }
 .denied p { color: #5a726d; margin-bottom: 24px; }
 
-.table { width: 100%; border-collapse: separate; border-spacing: 0; background: #fff; border-radius: 12px; overflow: hidden; box-shadow: 0 2px 8px rgba(20,102,91,.08); }
-.table th, .table td { padding: 12px 14px; border-bottom: 1px solid #f0efea; font-size: 13px; text-align: left; }
-.table thead th { background: #f1f5f3; color: #5a726d; font-weight: 600; font-size: 12px; }
-.table tbody tr { transition: background .15s ease; }
-.table tbody tr:hover { background: #f7faf9; }
-.table tbody tr:last-child td { border-bottom: none; }
-.name-cell { font-weight: 600; color: #1a2e2a; }
-.sub { color: #5a726d; font-size: 12px; }
-.actions { text-align: right; display: flex; gap: 6px; justify-content: flex-end; }
-.tag { font-size: 11px; padding: 2px 8px; border-radius: 4px; }
+.stats-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.stat-card {
+  background: #fff;
+  border: 1px solid #f0efea;
+  border-radius: 12px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  box-shadow: 0 2px 8px rgba(20,102,91,.06);
+}
+.stat-num { font-size: 22px; font-weight: 800; color: #14665b; line-height: 1; }
+.stat-label { font-size: 12px; color: #5a726d; font-weight: 500; }
+
+.court-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 16px;
+}
+.court-card {
+  background: #fff;
+  border: 1px solid #f0efea;
+  border-radius: 14px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: 0 2px 8px rgba(20,102,91,.06);
+  transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease;
+}
+.court-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px rgba(20,102,91,.12);
+  border-color: #d3e3de;
+}
+.court-card.disabled { opacity: .72; }
+.court-card.referenced { border-color: #f0e3c8; }
+
+.card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.card-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.sort-badge {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 700;
+  color: #14665b;
+  background: #e0f1ec;
+  border-radius: 6px;
+  padding: 2px 8px;
+}
+.court-name {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: #1a2e2a;
+  line-height: 1.3;
+}
+.tag { font-size: 11px; padding: 2px 8px; border-radius: 4px; white-space: nowrap; }
 .tag.ok { background: #e0f1ec; color: #14665b; }
 .tag.off { background: #f0efea; color: #5a726d; }
-.tag-disabled { margin-left: 6px; font-size: 10px; background: #b33a2e; color: #fff; padding: 1px 6px; border-radius: 4px; font-weight: 500; }
-.booked-count { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 4px; background: #e0f1ec; color: #14665b; }
+.tag-disabled { font-size: 10px; background: #b33a2e; color: #fff; padding: 1px 6px; border-radius: 4px; font-weight: 500; }
+
+.card-meta { display: flex; flex-direction: column; gap: 8px; }
+.meta-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 12px;
+  color: #5a726d;
+  line-height: 1.5;
+}
+.meta-row svg { width: 14px; height: 14px; flex-shrink: 0; margin-top: 2px; color: #14665b; opacity: .75; }
+.meta-row span { flex: 1; min-width: 0; word-break: break-word; }
+.meta-row.coord span { font-variant-numeric: tabular-nums; color: #8b9a95; }
+.booked-count { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 4px; background: #e0f1ec; color: #14665b; font-weight: 600; }
+
+.card-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  padding-top: 10px;
+  border-top: 1px dashed #f0efea;
+  flex-wrap: wrap;
+}
+.card-actions .btn { flex: 1; min-width: 70px; }
+
+.card-skeleton {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 16px;
+}
+.court-card.sk { min-height: 140px; }
+
+.admin-state { text-align: center; padding: 48px 20px; background: #fff; border-radius: 12px; box-shadow: 0 2px 8px rgba(20,102,91,.08); }
+.admin-state-ic { display: inline-flex; width: 44px; height: 44px; align-items: center; justify-content: center; border-radius: 50%; background: #e0f1ec; color: #14665b; margin-bottom: 10px; }
+.admin-state-ic.err { background: #fbeae7; color: #b04a3f; }
+.admin-state-ic svg { width: 22px; height: 22px; }
+.admin-state-text { margin: 0 0 16px; color: #5a726d; }
+
 .section-label { font-size: 12px; font-weight: 700; color: #1a2e2a; border-top: 1px solid #f0efea; padding-top: 14px; }
 .loading, .error, .empty { padding: 40px; text-align: center; color: #5a726d; }
 .error { color: #b33a2e; }
@@ -417,34 +542,9 @@ onMounted(load)
   .back { order: 1; }
   .add-btn { order: 3; margin-left: 0; flex: 1; }
 
-  .table thead { display: none; }
-  .table, .table tbody, .table tr, .table td { display: block; width: 100%; }
-  .table { background: transparent; box-shadow: none; border-radius: 0; }
-  .table tbody { display: flex; flex-direction: column; gap: 10px; }
-  .table tr {
-    background: #fff; border-radius: 12px; padding: 4px 0;
-    box-shadow: 0 2px 8px rgba(20,102,91,.08);
-  }
-  .table td {
-    display: flex; align-items: center; justify-content: space-between;
-    gap: 12px; padding: 8px 14px; border-bottom: 1px solid #f4f1ea;
-    font-size: 13px;
-  }
-  .table td:last-child { border-bottom: none; }
-  .table td::before {
-    content: attr(data-label);
-    color: #5a726d; font-size: 12px; font-weight: 600; flex-shrink: 0;
-  }
-  .table td.name-cell::before { display: none; }
-  .table td.name-cell { justify-content: flex-start; }
-  .table td.actions {
-    flex-direction: row; flex-wrap: wrap; justify-content: flex-end;
-    gap: 6px; padding-top: 10px;
-  }
-  .table td.actions::before { display: none; }
-  .table td.actions .btn { flex: 1; min-width: 70px; }
-  .table td.empty { display: block; text-align: center; padding: 32px 16px; }
-  .table td.empty::before { display: none; }
+  .court-grid, .card-skeleton { grid-template-columns: 1fr; }
+  .stats-row { grid-template-columns: repeat(2, 1fr); }
+  .card-actions .btn { min-width: 0; }
 
   .row { flex-direction: column; gap: 14px; }
   .modal { width: 92vw; }

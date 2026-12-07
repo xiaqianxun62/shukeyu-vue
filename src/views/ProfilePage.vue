@@ -297,6 +297,8 @@ async function handleSave(): Promise<void> {
       <section class="panel">
         <div class="panel-card">
           <template v-if="isLoggedIn">
+            <div class="card-group">
+              <h2 class="group-title">战绩</h2>
             <!-- 分类 ELO 战绩：单打 / 双打(同性别) / 混双 -->
             <div class="cat-stats">
               <div class="cat-row">
@@ -315,7 +317,10 @@ async function handleSave(): Promise<void> {
                 <span class="cat-record">{{ user?.mixedWin ?? 0 }}胜 {{ user?.mixedLoss ?? 0 }}负</span>
               </div>
             </div>
+            </div>
 
+            <div class="card-group">
+              <h2 class="group-title">基本资料</h2>
             <h1 class="title">编辑个人信息</h1>
             <p class="subtitle">修改后会立即生效，群接龙里的称呼也会同步更新</p>
 
@@ -396,6 +401,10 @@ async function handleSave(): Promise<void> {
               <button class="ghost-btn" type="button" @click="emit('back')">返回</button>
             </div>
 
+            </div>
+
+            <div class="card-group">
+              <h2 class="group-title">密码</h2>
             <div class="pwd-block">
               <h2 class="pwd-title">{{ hasPassword ? '修改密码' : '设置登录密码' }}</h2>
               <p class="pwd-tip">
@@ -450,6 +459,7 @@ async function handleSave(): Promise<void> {
               >
                 {{ changingPassword ? '提交中…' : hasPassword ? '修改密码' : '设置密码' }}
               </button>
+            </div>
             </div>
           </template>
 
@@ -764,6 +774,21 @@ async function handleSave(): Promise<void> {
   inset: 0;
   opacity: 0;
   cursor: pointer;
+}
+
+.card-group {
+  background: var(--bg);
+  border: 1px solid var(--border-light);
+  border-radius: 14px;
+  padding: 16px 16px 14px;
+  margin-bottom: 16px;
+}
+.card-group:last-child { margin-bottom: 0; }
+.group-title {
+  margin: 0 0 12px;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--primary);
 }
 
 /* 头像裁剪弹层 */
