@@ -290,8 +290,8 @@ function tiltCard(e: PointerEvent): void {
   const rect = el.getBoundingClientRect()
   const x = (e.clientX - rect.left) / rect.width - 0.5
   const y = (e.clientY - rect.top) / rect.height - 0.5
-  el.style.setProperty('--rx', `${(-y * 10).toFixed(2)}deg`)
-  el.style.setProperty('--ry', `${(x * 10).toFixed(2)}deg`)
+  el.style.setProperty('--rx', `${(-y * 7).toFixed(2)}deg`)
+  el.style.setProperty('--ry', `${(x * 7).toFixed(2)}deg`)
   el.style.setProperty('--mx', `${(x * 100).toFixed(1)}%`)
   el.style.setProperty('--my', `${(y * 100).toFixed(1)}%`)
 }
@@ -608,18 +608,21 @@ onMounted(() => {
 
 /* ===== 我的装备卡 ===== */
 .mine-block {
-  margin-bottom: 32px; padding: 20px;
-  background: #fff; border: 1px solid #eceae4; border-radius: 16px;
-  box-shadow: 0 2px 10px rgba(20, 102, 91, 0.05);
+  margin-bottom: 32px; padding: 24px;
+  background: linear-gradient(180deg, #ffffff 0%, #f7faf8 100%);
+  border: 1px solid #dfe9e5; border-radius: 20px;
+  box-shadow: 0 10px 30px rgba(20, 102, 91, 0.08);
 }
 .mine-head {
   display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
   margin-bottom: 18px;
 }
-.mine-title { margin: 0; font-size: 18px; font-weight: 700; color: #1a2e2a; }
+.mine-title { margin: 0; font-size: 20px; font-weight: 800; color: #1a2e2a; letter-spacing: -0.01em; }
 .mine-count {
-  flex-shrink: 0; padding: 4px 10px; border-radius: 999px;
-  background: #fff8dd; color: #8a6d1a; font-size: 12px; font-weight: 700;
+  flex-shrink: 0; padding: 6px 12px; border-radius: 999px;
+  background: linear-gradient(135deg, #fff4c7 0%, #ffe9a8 100%);
+  color: #8a6d1a; font-size: 12px; font-weight: 700;
+  box-shadow: 0 2px 8px rgba(229, 200, 75, 0.25);
 }
 .mine-login, .mine-loading {
   display: flex; align-items: center; justify-content: center; gap: 16px;
@@ -668,20 +671,6 @@ onMounted(() => {
 .gear-card .slot-media {
   transform: translateZ(8px);
 }
-.gear-card::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  background: radial-gradient(
-    circle at calc(50% + var(--mx, 0%)) calc(50% + var(--my, 0%)),
-    rgba(255, 255, 255, 0.26),
-    transparent 46%
-  );
-  mix-blend-mode: soft-light;
-  opacity: 0.85;
-}
 .card-cover {
   position: relative; display: block; width: 100%; aspect-ratio: 6.5 / 1; flex-shrink: 0;
   padding: 0; border: 1px solid #dfe9e5; border-bottom: none;
@@ -728,7 +717,7 @@ onMounted(() => {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   grid-template-rows: repeat(2, minmax(0, 1fr));
   aspect-ratio: 3 / 2;
-  gap: 6px;
+  gap: 10px;
 }
 .slot.racket { grid-column: 1; grid-row: 1 / 3; }
 .slot.bag { grid-column: 2 / 4; grid-row: 1; }
@@ -737,55 +726,63 @@ onMounted(() => {
 .slot { position: relative; min-width: 0; min-height: 0; }
 .slot-media {
   position: relative; display: block; width: 100%; height: 100%; padding: 0;
-  border: 1px solid #dfe9e5; border-radius: 10px; overflow: hidden;
-  background: #f8fbfa; cursor: pointer;
+  border: 1px solid #e3ece8; border-radius: 14px; overflow: hidden;
+  background: radial-gradient(circle at 30% 20%, #ffffff 0%, #f2f7f4 100%);
+  cursor: pointer;
   transform-style: preserve-3d;
-  transform: perspective(800px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
-  transition: transform 0.12s ease-out, box-shadow 0.2s ease-out, border-color 0.2s;
+  transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transition: transform 0.14s ease-out, box-shadow 0.22s ease-out, border-color 0.2s;
   will-change: transform;
-  box-shadow:
-    calc(var(--ry, 0deg) * -0.4) 10px 18px rgba(11, 40, 35, 0.14),
-    0 3px 8px rgba(11, 40, 35, 0.06);
+  box-shadow: 0 6px 18px rgba(20, 102, 91, 0.08);
 }
-.slot-media :deep(img) { width: 100%; height: 100%; object-fit: cover; display: block; transform: translateZ(12px); }
-.slot-media:hover { border-color: #14665b; }
-.slot-media::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  background: radial-gradient(
-    circle at calc(50% + var(--mx, 0%)) calc(50% + var(--my, 0%)),
-    rgba(255, 255, 255, 0.24),
-    transparent 48%
-  );
-  mix-blend-mode: soft-light;
-  opacity: 0.8;
+.slot-media :deep(img) {
+  width: 100%; height: 100%; object-fit: contain; display: block;
+  padding: 14px; transform: translateZ(14px);
+}
+.slot-media:hover {
+  border-color: #14665b;
+  box-shadow: 0 12px 28px rgba(20, 102, 91, 0.14);
 }
 .slot-empty {
   position: relative; width: 100%; height: 100%;
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
   color: #14665b;
+  border: 1px dashed #c9ddd6; border-radius: 14px;
+  background: linear-gradient(180deg, #f7faf8 0%, #eef5f1 100%);
 }
-.slot-empty > svg { width: 24px; height: 24px; opacity: 0.75; }
+.slot-empty > svg { width: 26px; height: 26px; opacity: 0.7; }
+.slot-empty span:last-child {
+  font-size: 11px; font-weight: 600; color: #5a726d;
+}
 .slot-plus {
-  position: absolute; top: 5px; right: 5px; width: 17px; height: 17px;
+  position: absolute; top: 8px; right: 8px; width: 20px; height: 20px;
   display: flex; align-items: center; justify-content: center;
   border-radius: 50%; background: #e5c84b; color: #1a2e2a;
-  font-size: 13px; line-height: 1; font-weight: 700;
+  font-size: 14px; line-height: 1; font-weight: 700;
+  box-shadow: 0 2px 6px rgba(229, 200, 75, 0.35);
 }
 .slot-name {
-  position: absolute; left: 0; right: 0; bottom: 0; padding: 5px 8px;
-  color: #1a2e2a; font-size: 11px; font-weight: 600; text-align: left;
+  position: absolute; left: 8px; bottom: 8px; z-index: 2;
+  padding: 4px 9px; border-radius: 999px;
+  background: rgba(255, 255, 255, 0.9); color: #14665b;
+  font-size: 11px; font-weight: 700; text-align: left;
+  box-shadow: 0 2px 8px rgba(11, 40, 35, 0.08);
+  transform: translateZ(18px);
 }
 .slot-media.filled .slot-name {
-  color: #fff; background: linear-gradient(transparent, rgba(11, 40, 35, 0.7));
+  background: rgba(11, 40, 35, 0.72); color: #fff;
 }
 .slot-clear {
-  position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; padding: 0;
-  border: none; border-radius: 50%; background: rgba(11, 40, 35, 0.72); color: #fff;
-  font-size: 14px; line-height: 20px; cursor: pointer;
+  position: absolute; top: 8px; right: 8px; z-index: 3;
+  width: 22px; height: 22px; padding: 0;
+  border: none; border-radius: 50%; background: rgba(11, 40, 35, 0.62); color: #fff;
+  font-size: 13px; line-height: 22px; cursor: pointer;
+  opacity: 0; transform: translateZ(20px);
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+.slot:hover .slot-clear,
+.slot-media:hover + .slot-clear {
+  opacity: 1;
 }
 
 /* ===== 选图弹层 ===== */
