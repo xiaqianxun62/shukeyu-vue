@@ -33,9 +33,9 @@ function photos(item: { photos?: string | null }): string[] {
 
 /* ================= 我的装备卡 ================= */
 const HEADER_SLOT = '头图'
-const SLOT_CATEGORIES = ['球拍', '球包', '球鞋', '球线'] as const
+const SLOT_CATEGORIES = ['球拍', '球包', '球鞋', '球线', '手胶'] as const
 type SlotKey = typeof HEADER_SLOT | (typeof SLOT_CATEGORIES)[number]
-const ALL_SLOTS: SlotKey[] = [HEADER_SLOT, ...SLOT_CATEGORIES]
+const ALL_SLOTS: SlotKey[] = [...SLOT_CATEGORIES]
 
 const myItems = ref<UserGearItem[]>([])
 const myLoading = ref(false)
@@ -368,7 +368,7 @@ onMounted(() => {
                 v-for="cat in SLOT_CATEGORIES"
                 :key="cat"
                 class="slot"
-                :class="{ racket: cat === '球拍', bag: cat === '球包', shoes: cat === '球鞋', string: cat === '球线' }"
+                :class="{ racket: cat === '球拍', bag: cat === '球包', shoes: cat === '球鞋', string: cat === '球线', handgrip: cat === '手胶' }"
               >
                 <button
                   type="button"
@@ -388,10 +388,12 @@ onMounted(() => {
                     </svg>
                     <svg v-else-if="cat === '球鞋'" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
                       <path d="M3 21c0-3 2-5 5-6l4-6 5 2 2 5 6 3c2 1 3 2 3 4v2H3v-4Z" /><path d="M3 25h26M11 14l5 3M16 12l4 3M20 20h5" />
+                    </svg>                    <svg v-else-if="cat === '手胶'" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="7" y="6" width="18" height="5" rx="2" /><path d="M9 11v15M13 11v15M17 11v15M21 11v15M7 26h18" />
                     </svg>
                     <svg v-else viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
                       <circle cx="9" cy="9" r="4" /><circle cx="23" cy="23" r="4" /><path d="M12 12 20 20M7 14c0 6 5 11 11 11" />
-                    </svg>
+                    </svg>
                     <span class="slot-plus">+</span>
                   </span>
                   <span class="slot-name">{{ cat }}</span>
@@ -714,15 +716,16 @@ onMounted(() => {
 /* 便当盒：球拍竖跨两行，球包横占右上，球鞋/球线并排右下 */
 .slots-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   grid-template-rows: repeat(2, minmax(0, 1fr));
-  aspect-ratio: 3 / 2;
+  aspect-ratio: 2 / 1;
   gap: 10px;
 }
 .slot.racket { grid-column: 1; grid-row: 1 / 3; }
-.slot.bag { grid-column: 2 / 4; grid-row: 1; }
+.slot.bag { grid-column: 2 / 5; grid-row: 1; }
 .slot.shoes { grid-column: 2; grid-row: 2; }
 .slot.string { grid-column: 3; grid-row: 2; }
+.slot.handgrip { grid-column: 4; grid-row: 2; }
 .slot { position: relative; min-width: 0; min-height: 0; }
 .slot-media {
   position: relative; display: block; width: 100%; height: 100%; padding: 0;
@@ -1071,6 +1074,8 @@ onMounted(() => {
   .mine-block { padding: 16px; border-radius: 14px; }
   .mine-head { flex-direction: column; }
   .mine-title { font-size: 17px; }
+  .slots-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto; aspect-ratio: auto; gap: 8px; }
+  .slot.racket, .slot.bag, .slot.shoes, .slot.string, .slot.handgrip { grid-column: auto; grid-row: auto; aspect-ratio: 1 / 1; }
   .slot-name { font-size: 10px; padding: 4px 6px; }
   .bento-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: auto; }
   .bento-card, .span-2x1, .span-2x2 { grid-column: span 1; grid-row: span 1; min-height: 260px; }
