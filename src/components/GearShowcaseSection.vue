@@ -375,6 +375,8 @@ onMounted(() => {
                   class="slot-media"
                   :class="{ filled: !!photoOf(slotItem(cat)) }"
                   @click="openPicker(cat)"
+                  @pointermove="tiltCard"
+                  @pointerleave="resetCard"
                 >
                   <SmartImage v-if="photoOf(slotItem(cat))" :src="photoOf(slotItem(cat))" :alt="cat" />
                   <span v-else class="slot-empty">
@@ -737,9 +739,30 @@ onMounted(() => {
   position: relative; display: block; width: 100%; height: 100%; padding: 0;
   border: 1px solid #dfe9e5; border-radius: 10px; overflow: hidden;
   background: #f8fbfa; cursor: pointer;
+  transform-style: preserve-3d;
+  transform: perspective(800px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transition: transform 0.12s ease-out, box-shadow 0.2s ease-out, border-color 0.2s;
+  will-change: transform;
+  box-shadow:
+    calc(var(--ry, 0deg) * -0.4) 10px 18px rgba(11, 40, 35, 0.14),
+    0 3px 8px rgba(11, 40, 35, 0.06);
 }
-.slot-media :deep(img) { width: 100%; height: 100%; object-fit: cover; display: block; }
+.slot-media :deep(img) { width: 100%; height: 100%; object-fit: cover; display: block; transform: translateZ(12px); }
 .slot-media:hover { border-color: #14665b; }
+.slot-media::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(
+    circle at calc(50% + var(--mx, 0%)) calc(50% + var(--my, 0%)),
+    rgba(255, 255, 255, 0.24),
+    transparent 48%
+  );
+  mix-blend-mode: soft-light;
+  opacity: 0.8;
+}
 .slot-empty {
   position: relative; width: 100%; height: 100%;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -1077,6 +1100,8 @@ onMounted(() => {
   .bento-card:hover { transform: none; }
   .gear-card { transform: none !important; transition: none !important; }
   .gear-card::after { display: none; }
+  .slot-media { transform: none !important; transition: none !important; }
+  .slot-media::after { display: none; }
   .sk-line { animation: none; }
 }
 </style>
