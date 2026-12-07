@@ -38,6 +38,17 @@ function isUrgent(value: string | null): boolean {
   return days >= 0 && days <= 7
 }
 
+function isPastDeadline(value: string | null): boolean {
+  if (!value) return false
+  return new Date(value + 'T23:59:59').getTime() < Date.now()
+}
+
+function deadlineLabel(value: string | null): string {
+  if (!value) return '报名时间以原文为准'
+  if (isPastDeadline(value)) return '报名已截止'
+  return `报名截止 ${deadlineText(value)}`
+}
+
 async function load(target = page.value): Promise<void> {
   loading.value = true
   try {
@@ -79,23 +90,29 @@ onMounted(() => { void load(1) })
           <div class="match-top">
             <span class="match-date">{{ dateText(item.startDate) }}</span>
             <span v-if="item.fee && item.fee !== '免费'" class="match-fee">{{ item.fee }}</span>
-            <span v-else-if="item.fee === '免费'" class="match-fee free">免费</span>
+            <span v-else-if="item.fee === '免费'" class="match-fee free">免费报名</span>
           </div>
 
           <h3 class="match-name">{{ item.name }}</h3>
 
           <p class="match-place">
-            <span v-if="item.place">{{ item.place }}</span>
-            <span v-else class="muted">地点待确认</span>
-            <span v-if="item.organizer" class="muted"> · {{ item.organizer }}</span>
+            <svg class="place-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 21s-6-5.33-6-10a6 6 0 1 1 12 0c0 4.67-6 10-6 10Z" />
+              <circle cx="12" cy="11" r="2" />
+            </svg>
+            <span class="place-text">
+              <span v-if="item.place">{{ item.place }}</span>
+              <span v-else class="muted">地点待确认</span>
+              <span v-if="item.organizer" class="muted"> · {{ item.organizer }}</span>
+            </span>
           </p>
 
           <div class="match-foot">
             <span
               class="deadline"
-              :class="{ urgent: isUrgent(item.deadline) }"
+              :class="{ urgent: isUrgent(item.deadline), past: isPastDeadline(item.deadline) }"
             >
-              {{ item.deadline ? `报名截止 ${deadlineText(item.deadline)}` : '报名时间以原文为准' }}
+              {{ deadlineLabel(item.deadline) }}
             </span>
             <a
               v-if="item.link"
@@ -121,39 +138,47 @@ onMounted(() => { void load(1) })
 
 <style scoped>
 .matches-section { background: var(--bg); }
+.matches-section .container { max-width: 960px; }
 
 .match-grid {
   display: grid;
-  grid-template-columns: 1fr;
-  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 16px;
   transition: opacity 0.2s ease-out;
+  justify-items: stretch;
 }
 .match-grid.fading { opacity: 0.55; }
 
 .match-card {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 16px;
+  gap: 10px;
+  padding: 20px;
   background: var(--card);
   border: 1px solid var(--border-light);
-  border-radius: 14px;
-  box-shadow: 0 2px 8px rgba(20, 102, 91, 0.06);
-  transition: transform 0.2s ease-out, box-shadow 0.2s ease-out;
+  border-radius: 16px;
+  box-shadow: 0 4px 14px rgba(20, 102, 91, 0.07);
+  transition: transform 0.22s ease-out, box-shadow 0.22s ease-out, border-color 0.22s ease-out;
+  max-width: 380px;
+  width: 100%;
+  margin: 0 auto;
+  height: 100%;
 }
 .match-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 6px 16px rgba(20, 102, 91, 0.12);
+  transform: translateY(-3px);
+  box-shadow: 0 10px 24px rgba(20, 102, 91, 0.14);
+  border-color: var(--primary-light);
 }
 
-.match-top { display: flex; align-items: center; gap: 8px; }
+.match-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .match-date {
   font-size: 12px;
   font-weight: 700;
   color: var(--primary);
   background: var(--success-bg);
   border-radius: 999px;
-  padding: 3px 10px;
+  padding: 4px 11px;
+  letter-spacing: 0.02em;
 }
 .match-fee {
   font-size: 12px;
@@ -161,15 +186,15 @@ onMounted(() => { void load(1) })
   color: #8a6a12;
   background: #fdf3d6;
   border-radius: 999px;
-  padding: 3px 10px;
+  padding: 4px 11px;
 }
 .match-fee.free { color: #14665b; background: #e0f1ec; }
 
 .match-name {
   margin: 0;
-  font-size: 15px;
-  font-weight: 700;
-  line-height: 1.5;
+  font-size: 17px;
+  font-weight: 800;
+  line-height: 1.35;
   color: var(--text);
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -179,13 +204,28 @@ onMounted(() => { void load(1) })
 
 .match-place {
   margin: 0;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  line-height: 1.5;
 }
 .match-place .muted { color: var(--text-muted); }
+.place-text {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.place-icon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--primary);
+  opacity: 0.8;
+}
 
 .match-foot {
   display: flex;
@@ -193,19 +233,23 @@ onMounted(() => { void load(1) })
   justify-content: space-between;
   gap: 8px;
   margin-top: auto;
-  padding-top: 8px;
+  padding-top: 12px;
   border-top: 1px dashed var(--border-light);
 }
-.deadline { font-size: 12px; color: var(--text-muted); }
+.deadline { font-size: 12px; color: var(--text-muted); font-weight: 500; }
 .deadline.urgent { color: #b04a3f; font-weight: 600; }
+.deadline.past { color: var(--text-muted); text-decoration: line-through; opacity: 0.7; }
 .match-link {
   flex-shrink: 0;
   font-size: 12px;
   font-weight: 700;
   color: var(--primary);
   text-decoration: none;
+  padding: 4px 10px;
+  border-radius: 8px;
+  transition: background 0.2s ease-out;
 }
-.match-link:hover { text-decoration: underline; }
+.match-link:hover { background: var(--success-bg); text-decoration: none; }
 
 .pager { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 20px; }
 .pager-btn {
@@ -218,10 +262,4 @@ onMounted(() => { void load(1) })
 .pager-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .pager-info { font-size: 13px; color: var(--text-muted); }
 
-@media (min-width: 540px) {
-  .match-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-@media (min-width: 900px) {
-  .match-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
 </style>
