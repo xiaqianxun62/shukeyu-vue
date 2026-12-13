@@ -37,6 +37,8 @@ const emit = defineEmits<{
   gearClick: []
   /** 用户菜单「智能问答」 */
   aiClick: []
+  /** 导航 / 用户菜单「日常分享」 */
+  sharesClick: []
   /** 用户菜单「球场预定」（登录即用） */
   bookingClick: []
   /** 用户菜单「会费与账单」（登录即用，管理页签按 fee:manage 显隐） */
@@ -68,6 +70,7 @@ const MENU: MenuItem[] = [
   { id: 'dashboard', label: '数据看板', primary: true },
   { id: 'matches', label: '赛事广场', primary: true },
   { id: 'ranking', label: '积分榜', primary: true },
+  { id: 'shares', label: '日常分享', primary: true },
 ]
 
 /** 桌面端断点：≥1024px 平铺主导航 + 下拉，以下走抽屉 */
@@ -115,6 +118,11 @@ function updateActive(): void {
 
 function go(id: string): void {
   closeAll()
+  // 日常分享是独立页面（#/shares），不是首页锚点，直接切 hash 路由
+  if (id === 'shares') {
+    emit('sharesClick')
+    return
+  }
   const el = document.getElementById(id)
   if (!el) return
   el.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -182,6 +190,11 @@ function openSettings(): void {
 function openAi(): void {
   closeAll()
   emit('aiClick')
+}
+
+function openShares(): void {
+  closeAll()
+  emit('sharesClick')
 }
 
 function openBooking(): void {
@@ -337,6 +350,10 @@ onBeforeUnmount(() => {
             <SvgIcon type="bot" :size="15" />
             智能问答
           </button>
+          <button type="button" class="dropdown-item" @click="openShares">
+            <SvgIcon type="megaphone" :size="15" />
+            日常分享
+          </button>
           <button v-if="canSettings" type="button" class="dropdown-item" @click="openSettings">
             <SvgIcon type="engine" :size="15" />
             站点文案
@@ -486,6 +503,10 @@ onBeforeUnmount(() => {
           <button type="button" class="drawer-profile" @click="openAi">
             <SvgIcon type="bot" :size="16" />
             智能问答
+          </button>
+          <button type="button" class="drawer-profile" @click="openShares">
+            <SvgIcon type="megaphone" :size="16" />
+            日常分享
           </button>
           <button v-if="canSettings" type="button" class="drawer-profile" @click="openSettings">
             <SvgIcon type="engine" :size="16" />

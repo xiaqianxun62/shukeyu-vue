@@ -30,6 +30,7 @@ import DashboardSettingsPage from './views/DashboardSettingsPage.vue'
 import GearManagementPage from './views/GearManagementPage.vue'
 import GameDetailPage from './views/GameDetailPage.vue'
 import AiChatPage from './views/AiChatPage.vue'
+import SharePage from './views/SharePage.vue'
 import ClubCultureSection from './components/ClubCultureSection.vue'
 import CultureTimelineSection from './components/CultureTimelineSection.vue'
 import McpMatchPlazaSection from './components/McpMatchPlazaSection.vue'
@@ -40,7 +41,7 @@ import { isMobileDevice, mobileSiteUrl } from './utils/device'
  * 极简 hash 路由：官网用 #hero 等锚点做滚动，登录页用 #/login、#/register 区分。
  * 不引入 vue-router，保持零依赖。
  */
-type Route = 'home' | 'login' | 'register' | 'profile' | 'settings' | 'footer' | 'notice' | 'admin' | 'courts' | 'booking' | 'fees' | 'questions' | 'visitlogs' | 'tournaments' | 'mcp' | 'games' | 'culture' | 'culture-timeline' | 'dashboard-settings' | 'gear' | 'game' | 'ai'
+type Route = 'home' | 'login' | 'register' | 'profile' | 'settings' | 'footer' | 'notice' | 'admin' | 'courts' | 'booking' | 'fees' | 'questions' | 'visitlogs' | 'tournaments' | 'mcp' | 'games' | 'culture' | 'culture-timeline' | 'dashboard-settings' | 'gear' | 'game' | 'ai' | 'shares'
 
 const showCtaToast = ref(false)
 const gameId = ref<number | null>(null)
@@ -85,7 +86,7 @@ function currentRoute(): Route {
     return 'game'
   }
   gameId.value = null
-  if (hash === 'login' || hash === 'register' || hash === 'profile' || hash === 'settings' || hash === 'footer' || hash === 'notice' || hash === 'admin' || hash === 'courts' || hash === 'booking' || hash === 'fees' || hash === 'questions' || hash === 'visitlogs' || hash === 'tournaments' || hash === 'mcp' || hash === 'games' || hash === 'culture' || hash === 'culture-timeline' || hash === 'dashboard-settings' || hash === 'gear' || hash === 'ai') return hash as Route
+  if (hash === 'login' || hash === 'register' || hash === 'profile' || hash === 'settings' || hash === 'footer' || hash === 'notice' || hash === 'admin' || hash === 'courts' || hash === 'booking' || hash === 'fees' || hash === 'questions' || hash === 'visitlogs' || hash === 'tournaments' || hash === 'mcp' || hash === 'games' || hash === 'culture' || hash === 'culture-timeline' || hash === 'dashboard-settings' || hash === 'gear' || hash === 'ai' || hash === 'shares') return hash as Route
   return 'home'
 }
 
@@ -188,6 +189,11 @@ function handleAiClick(): void {
   window.location.hash = '#/ai'
 }
 
+/** 导航「日常分享」：球友图文动态广场 */
+function handleSharesClick(): void {
+  window.location.hash = '#/shares'
+}
+
 /** 从登录页返回官网（回到首页锚点，hash 变化会自动切回官网视图） */
 function handleBack(): void {
   if (window.location.hash.startsWith('#/')) {
@@ -243,6 +249,7 @@ onBeforeUnmount(() => {
     <DashboardSettingsPage v-else-if="route === 'dashboard-settings'" @back="handleBack" />
     <GearManagementPage v-else-if="route === 'gear'" @back="handleBack" />
     <AiChatPage v-else-if="route === 'ai'" @back="handleBack" />
+    <SharePage v-else-if="route === 'shares'" @back="handleBack" />
     <AuthPage
       v-else-if="route !== 'home'"
       :tab="authTab"
@@ -263,7 +270,7 @@ onBeforeUnmount(() => {
           ×
         </button>
       </div>
-      <NavHeader @cta-click="handleCtaClick" @profile-click="handleProfileClick" @settings-click="handleSettingsClick" @footer-click="handleFooterClick" @notice-click="handleNoticeClick" @admin-click="handleAdminClick" @courts-click="handleCourtsClick" @booking-click="handleBookingClick" @fees-click="handleFeesClick" @questions-click="handleQuestionsClick" @visit-logs-click="handleVisitLogsClick" @tournaments-click="handleTournamentsClick" @mcp-matches-click="handleMcpMatchesClick" @games-click="handleGamesClick" @culture-click="handleCultureClick" @culture-timeline-click="handleCultureTimelineClick" @dashboard-settings-click="handleDashboardSettingsClick" @gear-click="handleGearClick" @ai-click="handleAiClick" />
+      <NavHeader @cta-click="handleCtaClick" @profile-click="handleProfileClick" @settings-click="handleSettingsClick" @footer-click="handleFooterClick" @notice-click="handleNoticeClick" @admin-click="handleAdminClick" @courts-click="handleCourtsClick" @booking-click="handleBookingClick" @fees-click="handleFeesClick" @questions-click="handleQuestionsClick" @visit-logs-click="handleVisitLogsClick" @tournaments-click="handleTournamentsClick" @mcp-matches-click="handleMcpMatchesClick" @games-click="handleGamesClick" @culture-click="handleCultureClick" @culture-timeline-click="handleCultureTimelineClick" @dashboard-settings-click="handleDashboardSettingsClick" @gear-click="handleGearClick" @ai-click="handleAiClick" @shares-click="handleSharesClick" />
       <main>
         <HeroSection @cta="handleCtaClick" />
         <!-- 首页定位为数据与管理：首屏保留，下方为数据看板 + 管理入口 + 积分榜 -->
