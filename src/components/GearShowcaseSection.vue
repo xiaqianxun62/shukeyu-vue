@@ -19,6 +19,8 @@ import {
   type UserGearPhoto,
 } from '../api/userGear'
 import { useAuth } from '../composables/useAuth'
+import { resolveUrl } from '../api/http'
+import { imageToGltfUrl } from '../utils/imageToGltf'
 import { useFeedback } from '../composables/useFeedback'
 import FeedbackHost from './ui/FeedbackHost.vue'
 import SmartImage from './SmartImage.vue'
@@ -81,6 +83,24 @@ const selectedPhotoUrl = ref('')
 const selectedGearId = ref<number | null>(null)
 const libraryDetail = ref<GearItem | null>(null)
 const libraryDetailPhotoIndex = ref(0)
+const generatedModelUrl = ref<string | null>(null)
+const detailModelSrc = computed(() =>
+  libraryDetail.value?.modelUrl
+    ? resolveUrl(libraryDetail.value.modelUrl)
+    : generatedModelUrl.value,
+)
+watch(libraryDetail, (item) => {
+  generatedModelUrl.value = null
+  if (item && !item.modelUrl && photos(item).length) {
+    void imageToGltfUrl(photos(item)[0])
+      .then((url) => {
+        if (libraryDetail.value?.id === item.id) generatedModelUrl.value = url
+      })
+      .catch(() => {
+        /* 生成失败时回退到图片展示 */
+      })
+  }
+})
 const libraryDetailPhotos = computed<string[]>(() =>
   libraryDetail.value ? photos(libraryDetail.value) : [],
 )
@@ -303,7 +323,17 @@ function resetCard(e: PointerEvent): void {
   el.style.setProperty('--ry', '0deg')
 }
 
+function ensureModelViewer(): void {
+  if (document.querySelector('script[data-model-viewer]')) return
+  const script = document.createElement('script')
+  script.type = 'module'
+  script.src = 'https://ajax.googleapis.com/ajax/libs/model-viewer/3.5.0/model-viewer.min.js'
+  script.dataset.modelViewer = 'true'
+  document.head.appendChild(script)
+}
+
 onMounted(() => {
+  ensureModelViewer()
   void loadMy()
 })
 </script>
@@ -512,11 +542,19 @@ onMounted(() => {
             <div class="gear-detail-main">
               <div class="gear-detail-media">
                 <div class="gear-detail-hero">
-                  <img
-                    v-if="libraryDetailPhotos.length"
-                    :src="libraryDetailPhotos[libraryDetailPhotoIndex] || libraryDetailPhotos[0]"
-                    :alt="libraryDetail.name"
-                  />
+                  <model-viewer
+                  v-if="detailModelSrc"
+                  :src="detailModelSrc"
+                  camera-controls
+                  auto-rotate
+                  shadow-intensity="1"
+                  style="width: 100%; height: 100%;"
+                ></model-viewer>
+                <img
+                  v-else-if="libraryDetailPhotos.length"
+                  :src="libraryDetailPhotos[libraryDetailPhotoIndex] || libraryDetailPhotos[0]"
+                  :alt="libraryDetail.name"
+                />
                   <div v-else class="gear-detail-empty">暂无图片</div>
                 </div>
                 <div v-if="libraryDetailPhotos.length > 1" class="gear-detail-thumbs">

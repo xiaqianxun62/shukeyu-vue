@@ -74,6 +74,11 @@ export function uploadNoticeMedia(file: File): Promise<{ mediaType: string; medi
   return uploadFile('/settings/upload-notice-media', file)
 }
 
+/** 上传装备 3D 模型（glb/gltf），返回 /uploads/xxx URL。仅管理员。 */
+export function uploadGearModel(file: File): Promise<{ mediaType: string; mediaUrl: string }> {
+  return uploadFile('/settings/upload-gear-model', file)
+}
+
 /** 全站页脚文案（小程序 & PC 官网底部共用） */
 export interface FooterConfig {
   text: string

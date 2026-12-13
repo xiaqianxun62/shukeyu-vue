@@ -18,6 +18,8 @@ export interface GearItem {
   link?: string | null
   /** 图片 URL，换行分隔（/uploads/xxx） */
   photos?: string | null
+  /** 3D 模型 URL（glb/gltf），为空时前端回退到图片展示 */
+  modelUrl?: string | null
   sort: number
   /** 便当盒卡片尺寸：1x1 / 2x1 / 2x2 */
   tileSize?: string
@@ -40,6 +42,7 @@ export interface GearPayload {
   price?: string
   link?: string
   photos?: string
+  modelUrl?: string
   sort?: number
   tileSize?: string
   enabled?: number
@@ -144,6 +147,13 @@ export function updateGearItem(id: number, payload: GearPayload): Promise<GearIt
 
 export function deleteGearItem(id: number): Promise<void> {
   return request<void>(`/gear-items/${id}`, { method: 'DELETE' })
+}
+
+/** 管理：批量回填装备 3D 模型 URL，items 为 { id/skuCode, modelUrl } 数组 */
+export function batchUpdateGearModelUrls(
+  items: { id?: number; skuCode?: string; modelUrl: string }[],
+): Promise<{ updated: number; skipped: number; failed: number; failures: string[] }> {
+  return request('/gear-items/batch-model-urls', { method: 'POST', body: items })
 }
 
 /** 前端展示推荐分类顺序（未在列表里的分类排在后面） */

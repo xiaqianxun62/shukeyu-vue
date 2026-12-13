@@ -5,6 +5,7 @@ import { useAuth } from '../composables/useAuth'
 import { useFeedback } from '../composables/useFeedback'
 import FeedbackHost from '../components/ui/FeedbackHost.vue'
 import { resolveUrl } from '../api/http'
+import { imageToGltfUrl } from '../utils/imageToGltf'
 import { uploadNoticeMedia } from '../api/settings'
 import {
   listGearItemsForManage,
@@ -12,6 +13,7 @@ import {
   updateGearItem,
   deleteGearItem,
   importGearItems,
+  batchUpdateGearModelUrls,
   GEAR_CATEGORY_ORDER,
   type GearItem,
   type GearPayload,
@@ -36,6 +38,22 @@ const brandFilter = ref('all')
 const enabledFilter = ref<'all' | '1' | '0'>('all')
 const detail = ref<GearItem | null>(null)
 const detailPhotoIndex = ref(0)
+const generatedModelUrl = ref<string | null>(null)
+const detailModelSrc = computed(() =>
+  detail.value?.modelUrl ? resolveUrl(detail.value.modelUrl) : generatedModelUrl.value,
+)
+watch(detail, (item) => {
+  generatedModelUrl.value = null
+  if (item && !item.modelUrl && itemPhotos(item).length) {
+    void imageToGltfUrl(itemPhotos(item)[0])
+      .then((url) => {
+        if (detail.value?.id === item.id) generatedModelUrl.value = url
+      })
+      .catch(() => {
+        /* 生成失败时回退到图片展示 */
+      })
+  }
+})
 
 const detailPhotos = computed<string[]>(() => detail.value ? itemPhotos(detail.value) : [])
 
@@ -79,7 +97,9 @@ const editingId = ref<number | null>(null)
 const draft = ref<GearPayload & { id?: number }>(emptyDraft())
 const photoInput = ref<HTMLInputElement | null>(null)
 const jsonInput = ref<HTMLInputElement | null>(null)
+const modelUrlInput = ref<HTMLInputElement | null>(null)
 const importing = ref(false)
+const batchModelUpdating = ref(false)
 
 /** 已知分类 + 数据里已有的自定义分类 */
 const categories = computed(() => {
@@ -89,7 +109,7 @@ const categories = computed(() => {
 })
 
 function emptyDraft(): GearPayload & { id?: number } {
-  return { category: '球拍', name: '', brand: '', model: '', skuCode: '', series: '', originPlace: '', description: '', price: '', link: '', photos: '', sort: 0, tileSize: '1x1', enabled: 1 }
+  return { category: '球拍', name: '', brand: '', model: '', skuCode: '', series: '', originPlace: '', description: '', price: '', link: '', photos: '', modelUrl: '', sort: 0, tileSize: '1x1', enabled: 1 }
 }
 
 const photoList = computed<string[]>(() =>
@@ -222,6 +242,7 @@ function openEdit(item: GearItem): void {
     price: item.price || '',
     link: item.link || '',
     photos: item.photos || '',
+    modelUrl: item.modelUrl || '',
     sort: item.sort,
     tileSize: item.tileSize || '1x1',
     enabled: item.enabled,
@@ -301,6 +322,7 @@ async function saveItem(): Promise<void> {
     price: (d.price || '').trim(),
     link: (d.link || '').trim(),
     photos: (d.photos || '').trim(),
+    modelUrl: (d.modelUrl || '').trim(),
     sort: d.sort ?? 0,
     tileSize: d.tileSize || '1x1',
     enabled: d.enabled ?? 1,
@@ -341,6 +363,34 @@ async function remove(item: GearItem): Promise<void> {
 }
 
 /** 快速切换展示状态（保存即落库） */
+async function handleBatchModelUrls(e: Event): Promise<void> {
+  const input = e.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+  batchModelUpdating.value = true
+  try {
+    const parsed: unknown = JSON.parse(await file.text())
+    if (!Array.isArray(parsed)) throw new Error('JSON 根节点必须是数组')
+    const payload = parsed as { id?: number; skuCode?: string; modelUrl?: string }[]
+    const items = payload
+      .filter((row) => row && row.modelUrl)
+      .map((row) => ({ id: row.id, skuCode: row.skuCode, modelUrl: String(row.modelUrl) }))
+    if (!items.length) throw new Error('JSON 中没有可回填的 modelUrl')
+    const result = await batchUpdateGearModelUrls(items)
+    await load()
+    await fb.alert(
+      '批量回填完成',
+      `更新 ${result.updated} 条，跳过 ${result.skipped} 条，失败 ${result.failed} 条`,
+      (result.failures || []).slice(0, 10),
+    )
+  } catch (err) {
+    fb.toast.error(err instanceof Error ? err.message : '批量回填失败')
+  } finally {
+    batchModelUpdating.value = false
+  }
+}
+
 async function toggleEnabled(item: GearItem): Promise<void> {
   try {
     await updateGearItem(item.id, {
@@ -355,6 +405,7 @@ async function toggleEnabled(item: GearItem): Promise<void> {
       price: item.price || '',
       link: item.link || '',
       photos: item.photos || '',
+      modelUrl: item.modelUrl || '',
       sort: item.sort,
       tileSize: item.tileSize || '1x1',
       enabled: item.enabled === 1 ? 0 : 1,
@@ -366,7 +417,19 @@ async function toggleEnabled(item: GearItem): Promise<void> {
   }
 }
 
-onMounted(load)
+function ensureModelViewer(): void {
+  if (document.querySelector('script[data-model-viewer]')) return
+  const script = document.createElement('script')
+  script.type = 'module'
+  script.src = 'https://ajax.googleapis.com/ajax/libs/model-viewer/3.5.0/model-viewer.min.js'
+  script.dataset.modelViewer = 'true'
+  document.head.appendChild(script)
+}
+
+onMounted(() => {
+  ensureModelViewer()
+  void load()
+})
 </script>
 
 <template>
@@ -406,6 +469,11 @@ onMounted(load)
           </button>
           <button type="button" class="btn primary" :disabled="loading" @click="openAdd">+ 新增装备</button>
           <input ref="jsonInput" type="file" accept=".json,application/json" hidden @change="handleJsonImport" />
+          <button type="button" class="btn" :disabled="batchModelUpdating || loading" @click="modelUrlInput?.click()">
+            <LoadingSpinner v-if="batchModelUpdating" :size="12" label="" />
+            批量回填 3D URL
+          </button>
+          <input ref="modelUrlInput" type="file" accept=".json,application/json" hidden @change="handleBatchModelUrls" />
         </div>
 
         <div class="filter-bar">
@@ -489,8 +557,16 @@ onMounted(load)
           <div class="detail-main">
             <div class="detail-gallery">
               <div class="detail-hero">
+                <model-viewer
+                  v-if="detailModelSrc"
+                  :src="detailModelSrc"
+                  camera-controls
+                  auto-rotate
+                  shadow-intensity="1"
+                  style="width: 100%; height: 100%;"
+                ></model-viewer>
                 <img
-                  v-if="detailPhotos.length"
+                  v-else-if="detailPhotos.length"
                   :src="resolveUrl(detailPhotos[detailPhotoIndex] || detailPhotos[0])"
                   :alt="detail.name"
                 />
@@ -614,6 +690,10 @@ onMounted(load)
         <div class="field">
           <label for="gear-link">参考链接（可选）</label>
           <input id="gear-link" v-model="draft.link" placeholder="https://..." />
+        </div>
+        <div class="field">
+          <label for="gear-model-url">3D 模型 URL（可选，glb/gltf）</label>
+          <input id="gear-model-url" v-model="draft.modelUrl" placeholder="https://.../model.glb" />
         </div>
         <div class="field">
           <label>装备图片</label>
