@@ -13,6 +13,7 @@ export interface SharePost {
   content: string
   images: string[]
   category: string
+  brand: string | null
   likeCount: number
   commentCount: number
   liked: boolean
@@ -47,6 +48,7 @@ export interface SharePostPayload {
   content: string
   images?: string[]
   category?: string
+  brand?: string
 }
 
 /** 分类字典：与后端 V56 迁移 / ShareService.CATEGORIES 保持一致 */
@@ -68,12 +70,19 @@ export function listShares(
   category?: string,
   keyword?: string,
   mine = false,
+  brand?: string,
 ): Promise<SharePostPage> {
   const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) })
   if (category) params.set('category', category)
   if (keyword) params.set('keyword', keyword)
   if (mine) params.set('mine', 'true')
+  if (brand) params.set('brand', brand)
   return request<SharePostPage>(`/shares?${params.toString()}`)
+}
+
+/** 品牌清单（去重），供品牌筛选下拉 */
+export function listShareBrands(): Promise<string[]> {
+  return request<string[]>('/shares/brands')
 }
 
 export function getShare(id: number): Promise<ShareDetail> {

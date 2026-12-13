@@ -25,9 +25,19 @@ const category = ref('')
 const keywordInput = ref('')
 const keyword = ref('')
 const mine = ref(false)
+const brand = ref('')
+const brandOptions = ref<string[]>([])
 const pageSize = 12
 
-const filtering = computed(() => category.value !== '' || keyword.value !== '' || mine.value)
+const filtering = computed(() => category.value !== '' || keyword.value !== '' || mine.value || brand.value !== '')
+
+async function loadBrands(): Promise<void> {
+  try {
+    brandOptions.value = await shareApi.listShareBrands()
+  } catch {
+    brandOptions.value = []
+  }
+}
 
 async function load(): Promise<void> {
   loading.value = true
@@ -38,6 +48,7 @@ async function load(): Promise<void> {
       category.value || undefined,
       keyword.value || undefined,
       mine.value,
+      brand.value || undefined,
     )
     items.value = data.items
     pages.value = data.pages
@@ -74,11 +85,18 @@ function toggleMine(): void {
   load()
 }
 
+function switchBrand(value: string): void {
+  brand.value = value
+  page.value = 1
+  load()
+}
+
 function resetFilters(): void {
   category.value = ''
   keywordInput.value = ''
   keyword.value = ''
   mine.value = false
+  brand.value = ''
   page.value = 1
   load()
 }
@@ -209,6 +227,7 @@ const publishOpen = ref(false)
 const editingId = ref<number | null>(null)
 const pubTitle = ref('')
 const pubCategory = ref('daily')
+const pubBrand = ref('')
 const pubContent = ref('')
 const pubImages = ref<string[]>([])
 const pubUploading = ref(false)
@@ -221,6 +240,7 @@ function openPublish(): void {
   editingId.value = null
   pubTitle.value = ''
   pubCategory.value = 'daily'
+  pubBrand.value = ''
   pubContent.value = ''
   pubImages.value = []
   pubError.value = ''
@@ -234,6 +254,7 @@ function openEdit(): void {
   editingId.value = p.id
   pubTitle.value = p.title
   pubCategory.value = p.category
+  pubBrand.value = p.brand ?? ''
   pubContent.value = p.content
   pubImages.value = [...p.images]
   pubError.value = ''
@@ -284,6 +305,7 @@ async function submitPost(): Promise<void> {
     content: pubContent.value.trim(),
     images: pubImages.value,
     category: pubCategory.value,
+    brand: pubBrand.value.trim() || undefined,
   }
   try {
     if (editingId.value != null) {
@@ -293,10 +315,12 @@ async function submitPost(): Promise<void> {
       }
       closePublish()
       load()
+      loadBrands()
     } else {
       await shareApi.createShare(payload)
       closePublish()
       resetFilters()
+      loadBrands()
     }
   } catch (e) {
     pubError.value = e instanceof Error ? e.message : (editingId.value != null ? '保存失败' : '发布失败')
@@ -324,6 +348,7 @@ function onKeydown(e: KeyboardEvent): void {
 
 onMounted(() => {
   load()
+  loadBrands()
   document.addEventListener('keydown', onKeydown)
 })
 onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
@@ -358,6 +383,16 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
         </button>
       </div>
       <button class="btn primary" @click="applySearch">搜索</button>
+      <select
+        v-if="brandOptions.length"
+        v-model="brand"
+        class="brand-select"
+        aria-label="品牌筛选"
+        @change="switchBrand(brand)"
+      >
+        <option value="">全部品牌</option>
+        <option v-for="b in brandOptions" :key="b" :value="b">{{ b }}</option>
+      </select>
       <button
         v-if="isLoggedIn"
         class="chip mine-chip"
@@ -422,6 +457,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9" /><path d="M8 13.5c1.2 1.4 2.6 2.1 4 2.1s2.8-.7 4-2.1" /><path d="M9 9.5v.1M15 9.5v.1" /></svg>
             </div>
             <span class="cat-tag">{{ shareApi.categoryLabel(post.category) }}</span>
+            <span v-if="post.brand" class="brand-tag">{{ post.brand }}</span>
           </div>
           <div class="card-body">
             <h2 class="card-title">{{ post.title }}</h2>
@@ -460,6 +496,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
         <div class="panel" role="dialog" aria-modal="true" :aria-label="detail.post.title">
           <header class="panel-head">
             <span class="cat-tag static">{{ shareApi.categoryLabel(detail.post.category) }}</span>
+            <span v-if="detail.post.brand" class="brand-tag static">{{ detail.post.brand }}</span>
             <h2>{{ detail.post.title }}</h2>
             <button class="icon-btn close" aria-label="关闭" @click="closeDetail">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
@@ -561,6 +598,13 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
               </select>
             </label>
             <label class="field">
+              <span>品牌（可选，用于品牌筛选）</span>
+              <input v-model="pubBrand" maxlength="50" list="brand-options" placeholder="如：霸王茶姬、尤尼克斯" />
+              <datalist id="brand-options">
+                <option v-for="b in brandOptions" :key="b" :value="b" />
+              </datalist>
+            </label>
+            <label class="field">
               <span>正文</span>
               <textarea v-model="pubContent" rows="6" maxlength="5000" placeholder="展开说说：推荐原因、点单攻略、使用体验…"></textarea>
             </label>
@@ -641,6 +685,10 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
 .search-clear:hover { color: var(--text, #1a2e2a); }
 .search-clear svg { width: 13px; height: 13px; }
 .mine-chip { flex-shrink: 0; }
+.brand-select { border: 1px solid var(--border, #e3e8e6); background: #fff; color: var(--text, #1a2e2a); border-radius: 999px; padding: 7px 14px; font-family: inherit; font-size: 13px; cursor: pointer; max-width: 180px; }
+.brand-select:focus { outline: none; border-color: var(--primary, #14665b); box-shadow: 0 0 0 3px rgba(20, 102, 91, .12); }
+.brand-tag { position: absolute; left: 10px; top: 36px; background: rgba(229, 200, 75, .92); color: var(--text, #1a2e2a); font-size: 11px; font-weight: 600; padding: 3px 10px; border-radius: 999px; max-width: calc(100% - 20px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.brand-tag.static { position: static; flex-shrink: 0; }
 .panel-actions .btn svg { width: 14px; height: 14px; }
 .chip { border: 1px solid var(--border, #e3e8e6); background: #fff; color: var(--text-muted, #5a726d); border-radius: 999px; padding: 6px 16px; font-family: inherit; font-size: 13px; cursor: pointer; transition: all .15s; }
 .chip:hover { border-color: var(--primary, #14665b); color: var(--primary, #14665b); }
