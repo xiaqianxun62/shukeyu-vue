@@ -447,6 +447,14 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
         <option v-for="b in brandOptions" :key="b" :value="b">{{ b }}</option>
       </select>
       <button
+        v-if="brandOptions.includes('霸王茶姬')"
+        class="chip quick-brand"
+        :class="{ active: brand === '霸王茶姬' }"
+        :aria-pressed="brand === '霸王茶姬'"
+        title="快速查找霸王茶姬"
+        @click="switchBrand(brand === '霸王茶姬' ? '' : '霸王茶姬')"
+      >霸王茶姬</button>
+      <button
         v-if="isLoggedIn"
         class="chip mine-chip"
         :class="{ active: mine }"
@@ -761,6 +769,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
 .search-clear:hover { color: var(--text, #1a2e2a); }
 .search-clear svg { width: 13px; height: 13px; }
 .mine-chip { flex-shrink: 0; }
+.quick-brand { flex-shrink: 0; border-color: var(--primary, #14665b); color: var(--primary, #14665b); font-weight: 600; }
 .brand-select { border: 1px solid var(--border, #e3e8e6); background: #fff; color: var(--text, #1a2e2a); border-radius: 999px; padding: 7px 14px; font-family: inherit; font-size: 13px; cursor: pointer; max-width: 180px; }
 .brand-select:focus { outline: none; border-color: var(--primary, #14665b); box-shadow: 0 0 0 3px rgba(20, 102, 91, .12); }
 .brand-tag { position: absolute; left: 10px; top: 36px; background: rgba(229, 200, 75, .92); color: var(--text, #1a2e2a); font-size: 11px; font-weight: 600; padding: 3px 10px; border-radius: 999px; max-width: calc(100% - 20px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
