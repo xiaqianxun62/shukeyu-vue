@@ -511,7 +511,10 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
             </div>
             <span class="cat-tag">{{ shareApi.categoryLabel(post.category) }}</span>
             <span v-if="post.brand" class="brand-tag">{{ post.brand }}</span>
-            <span v-if="post.recommended" class="rec-tag">推荐</span>
+            <span v-if="post.recommended" class="rec-wrap">
+              <span v-if="post.recommendByName" class="rec-by">{{ post.recommendByName }}</span>
+              <span class="rec-tag static">推荐</span>
+            </span>
           </div>
           <div class="card-body">
             <h2 class="card-title">{{ post.title }}</h2>
@@ -551,7 +554,10 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
           <header class="panel-head">
             <span class="cat-tag static">{{ shareApi.categoryLabel(detail.post.category) }}</span>
             <span v-if="detail.post.brand" class="brand-tag static">{{ detail.post.brand }}</span>
-            <span v-if="detail.post.recommended" class="rec-tag static">推荐</span>
+            <span v-if="detail.post.recommended" class="rec-head">
+              <span v-if="detail.post.recommendByName" class="rec-by">{{ detail.post.recommendByName }}</span>
+              <span class="rec-tag static">推荐</span>
+            </span>
             <h2>{{ detail.post.title }}</h2>
             <button class="icon-btn close" aria-label="关闭" @click="closeDetail">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
@@ -736,6 +742,9 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
 .recommend-btn.active { background: rgba(229, 200, 75, .3); color: var(--text, #1a2e2a); }
 .rec-tag { position: absolute; right: 10px; top: 10px; background: rgba(229, 200, 75, .95); color: var(--text, #1a2e2a); font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 999px; }
 .rec-tag.static { position: static; flex-shrink: 0; }
+.rec-wrap { position: absolute; right: 10px; top: 10px; display: flex; align-items: center; gap: 6px; }
+.rec-head { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.rec-by { background: rgba(26, 46, 42, .78); color: #FFFDF8; font-size: 11px; font-weight: 600; padding: 3px 10px; border-radius: 999px; max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .btn.danger { background: rgba(160, 82, 45, .1); color: #a0522d; }
 .btn.danger:hover:not(:disabled) { background: rgba(160, 82, 45, .18); }
 .btn:disabled { opacity: .55; cursor: not-allowed; }

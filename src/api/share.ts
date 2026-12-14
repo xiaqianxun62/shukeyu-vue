@@ -16,6 +16,8 @@ export interface SharePost {
   brand: string | null
   recommended: boolean
   recommendTime: string | null
+  recommendBy: number | null
+  recommendByName: string | null
   likeCount: number
   commentCount: number
   liked: boolean
