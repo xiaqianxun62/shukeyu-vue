@@ -27,9 +27,15 @@ const keyword = ref('')
 const mine = ref(false)
 const brand = ref('')
 const brandOptions = ref<string[]>([])
+const recommendedOnly = ref(false)
 const pageSize = 12
 
-const filtering = computed(() => category.value !== '' || keyword.value !== '' || mine.value || brand.value !== '')
+const filtering = computed(() => category.value !== '' || keyword.value !== '' || mine.value || brand.value !== '' || recommendedOnly.value)
+
+const emptyText = computed(() => {
+  if (recommendedOnly.value) return '还没有推荐内容，管理员可在分享详情中设为推荐'
+  return filtering.value ? '没有找到匹配的分享' : '还没有分享，来发第一条吧'
+})
 
 async function loadBrands(): Promise<void> {
   try {
@@ -49,6 +55,7 @@ async function load(): Promise<void> {
       keyword.value || undefined,
       mine.value,
       brand.value || undefined,
+      recommendedOnly.value,
     )
     items.value = data.items
     pages.value = data.pages
@@ -91,12 +98,20 @@ function switchBrand(value: string): void {
   load()
 }
 
+/** 右上角「推荐」入口：只看管理员推荐的内容 */
+function toggleRecommendView(): void {
+  recommendedOnly.value = !recommendedOnly.value
+  page.value = 1
+  load()
+}
+
 function resetFilters(): void {
   category.value = ''
   keywordInput.value = ''
   keyword.value = ''
   mine.value = false
   brand.value = ''
+  recommendedOnly.value = false
   page.value = 1
   load()
 }
@@ -143,6 +158,33 @@ const canEditPost = computed(() => {
   if (!detail.value || !user.value) return false
   return user.value.userId === detail.value.post.userId
 })
+
+/** 推荐仅限管理员（settings:manage） */
+const canRecommendPost = computed(() => {
+  if (!detail.value || !user.value) return false
+  return has('settings:manage')
+})
+
+const recommendSubmitting = ref(false)
+
+async function toggleRecommendPost(): Promise<void> {
+  if (!detail.value || !canRecommendPost.value) return
+  const target = !detail.value.post.recommended
+  recommendSubmitting.value = true
+  try {
+    const { recommended } = await shareApi.setShareRecommend(detail.value.post.id, target)
+    detail.value.post.recommended = recommended
+    detail.value.post.recommendTime = recommended ? new Date().toISOString() : null
+    const inList = items.value.find((i) => i.id === detail.value!.post.id)
+    if (inList) inList.recommended = recommended
+    // 推荐视图下取消推荐后该帖应离开列表
+    if (recommendedOnly.value) load()
+  } catch (e) {
+    detailError.value = e instanceof Error ? e.message : '操作失败'
+  } finally {
+    recommendSubmitting.value = false
+  }
+}
 
 function canDeleteComment(commentUserId: number): boolean {
   if (!detail.value || !user.value) return false
@@ -362,10 +404,21 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
         <h1>日常分享</h1>
         <p>记录球场内外的生活碎片：美食、装备、球技与日常</p>
       </div>
-      <button class="btn publish" @click="openPublish">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14" /></svg>
-        发布分享
-      </button>
+      <div class="top-actions">
+        <button
+          class="btn recommend"
+          :class="{ active: recommendedOnly }"
+          :aria-pressed="recommendedOnly"
+          @click="toggleRecommendView"
+        >
+          <svg viewBox="0 0 24 24" :fill="recommendedOnly ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.6l2.5 5.1 5.6.8-4 3.9.9 5.6-5-2.6-5 2.6.9-5.6-4-3.9 5.6-.8z" /></svg>
+          推荐
+        </button>
+        <button class="btn publish" @click="openPublish">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14" /></svg>
+          发布分享
+        </button>
+      </div>
     </header>
 
     <div class="search-bar">
@@ -436,7 +489,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
 
     <div v-else-if="items.length === 0" class="state">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" class="state-ic"><path d="M4 5h16v12H8l-4 4z" /><path d="M8 9h8M8 12h5" /></svg>
-      <p>{{ filtering ? '没有找到匹配的分享' : '还没有分享，来发第一条吧' }}</p>
+      <p>{{ emptyText }}</p>
       <button v-if="filtering" class="btn" @click="resetFilters">清除筛选</button>
       <button v-else class="btn primary" @click="openPublish">发布分享</button>
     </div>
@@ -458,6 +511,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
             </div>
             <span class="cat-tag">{{ shareApi.categoryLabel(post.category) }}</span>
             <span v-if="post.brand" class="brand-tag">{{ post.brand }}</span>
+            <span v-if="post.recommended" class="rec-tag">推荐</span>
           </div>
           <div class="card-body">
             <h2 class="card-title">{{ post.title }}</h2>
@@ -497,6 +551,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
           <header class="panel-head">
             <span class="cat-tag static">{{ shareApi.categoryLabel(detail.post.category) }}</span>
             <span v-if="detail.post.brand" class="brand-tag static">{{ detail.post.brand }}</span>
+            <span v-if="detail.post.recommended" class="rec-tag static">推荐</span>
             <h2>{{ detail.post.title }}</h2>
             <button class="icon-btn close" aria-label="关闭" @click="closeDetail">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
@@ -529,6 +584,10 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
               <button class="btn like-btn" :class="{ liked: detail.post.liked }" @click="handleLike">
                 <svg viewBox="0 0 24 24" :fill="detail.post.liked ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7-4.6-9-9c-1.2-2.7.6-6 3.5-6 2 0 3.4 1.2 5.5 3.4C14.1 6.2 15.5 5 17.5 5c2.9 0 4.7 3.3 3.5 6-2 4.4-9 9-9 9z" /></svg>
                 {{ detail.post.liked ? '已赞' : '点赞' }} {{ detail.post.likeCount }}
+              </button>
+              <button v-if="canRecommendPost" class="btn recommend-btn" :class="{ active: detail.post.recommended }" :disabled="recommendSubmitting" @click="toggleRecommendPost">
+                <svg viewBox="0 0 24 24" :fill="detail.post.recommended ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.6l2.5 5.1 5.6.8-4 3.9.9 5.6-5-2.6-5 2.6.9-5.6-4-3.9 5.6-.8z" /></svg>
+                {{ detail.post.recommended ? '取消推荐' : '设为推荐' }}
               </button>
               <button v-if="canEditPost" class="btn" @click="openEdit">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4z" /><path d="M13.5 6.5l4 4" /></svg>
@@ -669,6 +728,14 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
 .btn.publish { background: var(--accent, #e5c84b); color: var(--text, #1a2e2a); }
 .btn.publish:hover:not(:disabled) { background: #d9bb35; }
 .btn.publish svg { width: 15px; height: 15px; }
+.top-actions { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+.btn.recommend { background: #fff; border: 1px solid var(--border, #e3e8e6); color: var(--text-muted, #5a726d); }
+.btn.recommend:hover:not(:disabled) { border-color: var(--accent, #e5c84b); color: var(--text, #1a2e2a); background: #fff; }
+.btn.recommend.active { background: var(--accent, #e5c84b); border-color: var(--accent, #e5c84b); color: var(--text, #1a2e2a); }
+.btn.recommend svg { width: 15px; height: 15px; }
+.recommend-btn.active { background: rgba(229, 200, 75, .3); color: var(--text, #1a2e2a); }
+.rec-tag { position: absolute; right: 10px; top: 10px; background: rgba(229, 200, 75, .95); color: var(--text, #1a2e2a); font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 999px; }
+.rec-tag.static { position: static; flex-shrink: 0; }
 .btn.danger { background: rgba(160, 82, 45, .1); color: #a0522d; }
 .btn.danger:hover:not(:disabled) { background: rgba(160, 82, 45, .18); }
 .btn:disabled { opacity: .55; cursor: not-allowed; }
@@ -788,7 +855,8 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
   .share-page { padding: 16px 14px 40px; }
   .top { flex-wrap: wrap; }
   .top-title { flex-basis: 100%; order: 3; }
-  .btn.publish { margin-left: auto; }
+  .top-actions { margin-left: auto; }
+  .btn.publish { margin-left: 0; }
   .mask { padding: 16px 10px; }
   .panel { padding: 18px 16px 20px; }
   .panel-images { grid-template-columns: repeat(2, 1fr); }
